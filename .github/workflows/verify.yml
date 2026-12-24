@@ -13,6 +13,12 @@ jobs:
           node-version: 24
       - run: npm ci && npm test
   relay:
+    strategy:
+      fail-fast: false
+      matrix:
+        broker: ["wss://broker.hivemq.com:8884/mqtt","wss://broker.emqx.io:8084/mqtt"]
+    env:
+      BROKER: ${{ matrix.broker }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

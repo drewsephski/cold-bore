@@ -22,9 +22,17 @@ export function rooms(url,invite,ready,open,data,error,progress){
   const key=invite||random(),me=random(),host=!invite
   let transport,ws,box,joined=false,done=false,partner,attempts=0,seq=0,latest=0,linked=false
   let retry,deadline,beat,hello,lastSeen=0,sendChain=Promise.resolve(),receiveChain=Promise.resolve()
-  function close(){done=true;clearInterval(beat);clearInterval(hello);clearTimeout(deadline);clearTimeout(retry);ws?.close()}
+  const pending=new Map(),arrived=new Set();let packet=0;const flush=setInterval(()=>{for(const m of pending.values())transmit(m)},840)
+  function close(){done=true;clearInterval(flush);clearInterval(beat);clearInterval(hello);clearTimeout(deadline);clearTimeout(retry);ws?.close()}
   function fail(reason){if(!done){close();error(reason)}}
   function send(m){
+    if(['name','setup','begin','ready','rematch'].includes(m.type)){
+      m={...m,packet:++packet}
+      pending.set(packet,m)
+    }
+    transmit(m)
+  }
+  function transmit(m){
     if(!joined||done||ws.readyState!==1)return
     const socket=ws
     const frame={from:me,to:partner,n:++seq,m}
@@ -45,6 +53,8 @@ export function rooms(url,invite,ready,open,data,error,progress){
     if(!linked){
       linked=true;clearTimeout(deadline);clearInterval(hello);open()
     }
+    if(m.type==='ack'){pending.delete(m.ack);return}
+    if(m.packet){send({type:'ack',ack:m.packet});if(arrived.has(m.packet))return;arrived.add(m.packet)}
     if(!['knock','welcome','pulse'].includes(m.type))data(m)
   }
   function dial(){
