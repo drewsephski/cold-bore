@@ -103,7 +103,13 @@ export function rooms(
     }
   }
   function send(m) {
-    if (["name", "setup", "begin", "ready", "rematch"].includes(m.type)) {
+    // The simulation clears effects and edge-triggered inputs after sending.
+    // Snapshot before encryption queues work on the next microtask.
+    if (m.type === "input" || m.type === "state") m = structuredClone(m);
+    if (
+      ["name", "setup", "begin", "ready", "rematch"].includes(m.type) ||
+      (m.type === "state" && m.g.phase === "over")
+    ) {
       m = { ...m, packet: ++packet };
       pending.set(packet, m);
     }

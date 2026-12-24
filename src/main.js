@@ -72,32 +72,28 @@ let ctx,
   lastStep = 0,
   onlineTimeout = 0;
 try {
-  Object.assign(
-    prefs,
-    JSON.parse(localStorage.getItem("cb3") || "{}"),
-  )(
-    ({
-      mute,
-      sense,
-      volume,
-      wins,
-      losses,
-      chosen,
-      toggle,
-      replays,
-      callsign = "Rookie",
-    } = {
-      mute,
-      sense,
-      volume,
-      wins,
-      losses,
-      chosen,
-      toggle,
-      replays,
-      ...JSON.parse(localStorage.getItem("cb1") || "{}"),
-    }),
-  );
+  Object.assign(prefs, JSON.parse(localStorage.getItem("cb3") || "{}"));
+  ({
+    mute,
+    sense,
+    volume,
+    wins,
+    losses,
+    chosen,
+    toggle,
+    replays,
+    callsign = "Rookie",
+  } = {
+    mute,
+    sense,
+    volume,
+    wins,
+    losses,
+    chosen,
+    toggle,
+    replays,
+    ...JSON.parse(localStorage.getItem("cb1") || "{}"),
+  });
 } catch {}
 if (!validSlot(chosen)) chosen = 0;
 function display(operator = false) {
@@ -1174,6 +1170,9 @@ function frame(now) {
     delta,
     replays && !skip,
   );
+  const description = `${game.mode === "heist" ? "Bank heist" : "Sniper duel"}, round ${game.round}, ${game.phase}, ${weapons[p.weapon].name}, ${p.ammo} rounds, ${p.hp} health`;
+  if (canvas.getAttribute("aria-label") !== description)
+    canvas.setAttribute("aria-label", description);
   if (game.phase === "over") finish();
 }
 soundIcon();

@@ -235,7 +235,8 @@ function advance(g, b, history, latency) {
     zone = "";
   if (
     d.y < 0 &&
-    ((g.mode === "heist" && b.z >= -18) || Math.abs(b.z) > 64) &&
+    ((g.mode === "heist" && Math.min(b.z, b.z + d.z) >= -18) ||
+      Math.abs(b.z) > 64) &&
     b.y + d.y < 0
   )
     f = Math.min(f, -b.y / d.y);

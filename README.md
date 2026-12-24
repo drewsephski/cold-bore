@@ -43,7 +43,7 @@ The host simulates both players at 60 Hz. The guest predicts movement and interp
 
 Node 22+ and npm. Run `npm ci`, `npm test` and `npm start`. Open http://localhost:4173. Use `npm run build` to update the static docs directory and standalone dist/Cold-Bore.html. Publish main from /docs. The portable file includes graphics and sound. Online matches require internet.
 
-The test suite covers simulation, bots, level interactions, motion, replay, profiles, the relay and two LAN clients. GitHub Actions also runs scripts/pair.mjs on separate host and guest runners. It accelerates the simulation between score checks, drops and reconnects a socket and runs both modes. It tests transport and synchronization, not browser rendering or real-time frame pacing. For a one-machine relay smoke test use `node scripts/online.mjs`.
+The test suite covers simulation, bots, level interactions, motion, replay, profiles, the relay and two LAN clients. GitHub Actions also runs scripts/pair.mjs on separate host and guest runners. It accelerates the simulation between score checks, drops and reconnects a socket and runs both modes. A separate job starts two Chrome browsers on one runner using the static release files. It checks an invite, opposing roles, ready status, live play, ammo changes on both sides and a guest weapon switch. These checks do not measure frame pacing or home network performance. For a one-machine relay smoke test use `node scripts/online.mjs`.
 
 ### Optional dedicated relay
 
