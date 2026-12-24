@@ -83,7 +83,8 @@ export function arena(mode) {
     const sky = new T.Mesh(
       new T.SphereGeometry(540, 32, 16),
       new T.ShaderMaterial({
-        uniforms:{clock:{value:0}},side: T.BackSide,
+        uniforms: { clock: { value: 0 } },
+        side: T.BackSide,
         depthWrite: false,
         vertexShader:
           "varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
@@ -101,7 +102,8 @@ export function arena(mode) {
  }`,
       }),
     );
-    scene.userData.sky=sky;scene.add(sky);
+    scene.userData.sky = sky;
+    scene.add(sky);
     for (let j = 0; j < 94; j++) {
       const a = rand() * Math.PI * 2,
         r = 125 + rand() * 200;
@@ -256,9 +258,17 @@ export function arena(mode) {
       vent: 0x627278,
       shed: 0x767d7a,
     };
-    const lower=h&&z<=-24?2.4:0
-    box(x, (y-lower) / 2, z, w, y+lower, d, kind==="rail"?dark:shell[kind] ?? wall);
-    if(kind==="rail")box(x,y+.025,z,.34,.07,1,brass);
+    const lower = h && (z <= -24 || kind === "marble") ? 2.4 : 0;
+    box(
+      x,
+      (y - lower) / 2,
+      z,
+      w,
+      y + lower,
+      d,
+      kind === "rail" ? dark : (shell[kind] ?? wall),
+    );
+    if (kind === "rail") box(x, y + 0.025, z, 0.34, 0.07, 1, brass);
     const band = (at, height, col, extra = 0.04) =>
       box(x, at, z, w + extra, height, d + extra, col);
     if (!h) {
@@ -331,7 +341,7 @@ export function arena(mode) {
         box(k, y / 2, z, 0.04, y, d + 0.03, metal);
   }
   detail(scene, h, box, lamp, label, rand);
-  ambience(scene,h,box,lamp,label,rand,sun);
+  ambience(scene, h, box, lamp, label, rand, sun);
   for (const [list, mat] of [
     [blocks, new T.MeshLambertMaterial({ map: surface(rand) })],
     [lit, new T.MeshBasicMaterial()],
@@ -345,7 +355,8 @@ export function arena(mode) {
       mesh.setMatrixAt(i, obj.matrix);
       mesh.setColorAt(i, new T.Color(color));
     });
-    mesh.receiveShadow=list===blocks;scene.add(mesh);
+    mesh.receiveShadow = list === blocks;
+    scene.add(mesh);
   }
   return scene;
 }

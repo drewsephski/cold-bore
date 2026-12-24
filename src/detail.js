@@ -104,7 +104,12 @@ function floor(scene, bank, z0, rand) {
   );
   plane.rotation.x = -Math.PI / 2;
   plane.position.set(0, bank ? 0.037 : 0.016, z0);
-  if(bank){plane.material.map.repeat.y=0.8;plane.material.map.offset.y=0.15;plane.scale.y=0.8;plane.position.z=6.3;}
+  if (bank) {
+    plane.material.map.repeat.y = 0.8;
+    plane.material.map.offset.y = 0.15;
+    plane.scale.y = 0.8;
+    plane.position.z = 6.3;
+  }
   plane.renderOrder = -2;
   scene.add(plane);
 }
@@ -263,7 +268,7 @@ export function detail(scene, h, box, lamp, label, rand) {
   for (const s of [-1, 1])
     label(scene, "M", 0, 1.66, s * 1.108, 7, 1.13, s < 0);
   const wheel = new T.Group();
-  wheel.position.set(0, .46, -27.39);
+  wheel.position.set(0, 0.46, -27.39);
   for (let j = 0; j < 4; j++)
     part(wheel, 0xeac080, 0, 0, 0, 0.09, 2.33, 0.13).rotation.z =
       (j * Math.PI) / 4;

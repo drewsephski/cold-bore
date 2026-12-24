@@ -1,9 +1,26 @@
+import { Armory } from "./armory.js";
+let armory,
+  preview = false;
+import { defaults, record, bindings, translate } from "./profile.js";
+let prefs = structuredClone(defaults),
+  style = 3,
+  binding,
+  bankFX,
+  filter,
+  breathAt = 0,
+  foeStep = 0;
 import { History, Motion } from "./motion.js";
 import { alias, meter } from "./protocol.js";
 import { rooms } from "./rooms.js";
 import { endpoint } from "./endpoint.js";
-let callsign="Rookie", rival="Opponent", ping=0, gauge, direct=false, historyBuffer, prediction=new Motion()
-const useRelay=()=>endpoint && document.body.dataset.rooms!=="lan"
+let callsign = "Rookie",
+  rival = "Opponent",
+  ping = 0,
+  gauge,
+  direct = false,
+  historyBuffer,
+  prediction = new Motion();
+const useRelay = () => endpoint && document.body.dataset.rooms !== "lan";
 import { weapons, buttons, press, validSlot, sniper } from "./arsenal.js";
 import { chooser, choose } from "./loadout.js";
 let again = false,
@@ -18,7 +35,7 @@ let chosen = 0,
   active = 0;
 import { dt, clamp, clean, newGame, step } from "./game.js";
 import { View } from "./view.js";
-import { bot } from "./bot.js";
+import { bot, personalities } from "./bot.js";
 import { connect } from "./net.js";
 const $ = (s) => document.getElementById(s),
   ui = $("ui"),
@@ -55,27 +72,58 @@ let ctx,
   lastStep = 0,
   onlineTimeout = 0;
 try {
-  ({ mute, sense, volume, wins, losses, chosen, toggle, replays, callsign="Rookie" } = {
-    mute,
-    sense,
-    volume,
-    wins,
-    losses,
-    chosen,
-    toggle,
-    replays,
-    ...JSON.parse(localStorage.getItem("cb1") || "{}"),
-  });
+  Object.assign(
+    prefs,
+    JSON.parse(localStorage.getItem("cb3") || "{}"),
+  )(
+    ({
+      mute,
+      sense,
+      volume,
+      wins,
+      losses,
+      chosen,
+      toggle,
+      replays,
+      callsign = "Rookie",
+    } = {
+      mute,
+      sense,
+      volume,
+      wins,
+      losses,
+      chosen,
+      toggle,
+      replays,
+      ...JSON.parse(localStorage.getItem("cb1") || "{}"),
+    }),
+  );
 } catch {}
 if (!validSlot(chosen)) chosen = 0;
+function display(operator = false) {
+  if (innerWidth < 960) return;
+  try {
+    armory ??= new Armory($("preview"));
+    preview = operator ? "operator" : "weapon";
+    $("showcase").hidden = false;
+    $("caption").textContent = operator
+      ? "Operator  /  " + alias(callsign)
+      : weapons[chosen].name + "   /   " + weapons[chosen].tag;
+  } catch {
+    $("showcase").hidden = true;
+  }
+}
 function pick() {
+  if ($("loadout")) display();
   choose(chosen, (n) => {
     chosen = n;
+    display();
     save();
   });
 }
 function save() {
   try {
+    localStorage.setItem("cb3", JSON.stringify(prefs));
     localStorage.setItem(
       "cb1",
       JSON.stringify({
@@ -83,7 +131,8 @@ function save() {
         sense,
         volume,
         wins,
-        callsign,losses,
+        callsign,
+        losses,
         chosen,
         toggle,
         replays,
@@ -99,6 +148,15 @@ function wake() {
   if (!window.AudioContext) return;
   if (!ctx) {
     ctx = new AudioContext();
+    filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 19500;
+    filter.connect(ctx.destination);
+    fetch("zero.mp3")
+      .then((r) => r.arrayBuffer())
+      .then((b) => ctx.decodeAudioData(b))
+      .then((v) => (bankFX = v))
+      .catch(() => notice("Extra effects unavailable"));
     fetch("field.mp3")
       .then((r) => r.arrayBuffer())
       .then((b) => ctx.decodeAudioData(b))
@@ -107,34 +165,84 @@ function wake() {
   }
   if (ctx.state === "suspended") ctx.resume();
 }
-function play(offset, duration, level = 1, rate = 1, delay = 0) {
-  if (!samples || mute) return;
+function play(
+  offset,
+  duration,
+  level = 1,
+  rate = 1,
+  delay = 0,
+  pan = 0,
+  bank = samples,
+) {
+  if (!bank || mute) return;
   const src = ctx.createBufferSource(),
     amp = ctx.createGain();
-  src.buffer = samples;
+  src.buffer = bank;
   src.playbackRate.value = rate;
   amp.gain.value = volume * level;
-  src.connect(amp).connect(ctx.destination);
+  const stereo = ctx.createStereoPanner();
+  stereo.pan.value = clamp(pan, -1, 1);
+  src.connect(amp).connect(stereo).connect(filter);
   src.start(ctx.currentTime + delay, offset, duration);
+}
+function spatial(e) {
+  const p = game.players[id],
+    x = e.x - p.x,
+    z = e.z - p.z,
+    d = Math.hypot(x, z);
+  return [
+    Math.min(1, 12 / (1 + d * 0.6)),
+    Math.sin(Math.atan2(x, -z) - input.yaw),
+  ];
+}
+function fx(j, volume, pan = 0, delay = 0, rate = 1) {
+  if (bankFX)
+    play(
+      j * 2,
+      [1, 0.57, 1.94, 0.83, 1.02, 1.15, 1.56, 1.96, 1.97][j],
+      volume,
+      rate,
+      delay,
+      pan,
+      bankFX,
+    );
 }
 function effects(events) {
   for (const e of events) {
     view.effect(e, id);
+    const own = e.id === id;
+    const [gain, pan] = Number.isFinite(e.x) ? spatial(e) : [1, 0];
     if (e.type === "fire") {
-      const w = weapons[e.slot];
-      play(
-        0.175,
-        e.slot === sniper ? 2.8 : 0.64,
-        (e.id === id ? 1 : 0.55) * (w.auto ? 0.55 : 0.83),
-        w.rate * (e.id === id ? 1 : 0.87),
-      );
-      if (e.id === id && e.slot === sniper) play(4.21, 0.61, 1.3, 1, 0.63);
+      const level = (own ? 1 : gain * 0.79) * (e.slot === 3 ? 0.85 : 1.52);
+      if (bankFX) {
+        fx(e.slot, level, own ? 0 : pan);
+        fx(
+          e.slot,
+          level * (mode === "heist" ? 0.26 : 0.11),
+          -pan * 0.55,
+          mode === "heist" ? 0.082 : 0.26,
+          0.82,
+        );
+        if (own) fx(4, 0.38, 0.64, e.slot === sniper ? 0.93 : 0.35);
+      } else play(0.175, 0.6, level, weapons[e.slot].rate);
+      if (own && e.slot === sniper) play(4.21, 0.61, 1.3, 1, 0.63);
     }
-    if (e.type === "reload" && e.id === id) {
+    if (e.type === "reload" && own) {
       play(4.15, 0.75, 1.4, 0.84);
       play(4.15, 0.7, 1.4, 0.93, weapons[e.slot].reload * 0.73);
     }
-    if (e.type === "alarm") notice("Vault breached   /   Cash in transit");
+    if (e.type === "shatter") fx(6, gain, pan);
+    if (e.type === "near" && !own) fx(5, 1, pan);
+    if (e.type === "blood" && !own && filter) {
+      const t = ctx.currentTime;
+      filter.frequency.cancelScheduledValues(t);
+      filter.frequency.setValueAtTime(1050, t);
+      filter.frequency.exponentialRampToValueAtTime(19500, t + 0.75);
+    }
+    if (e.type === "alarm") {
+      notice("Vault breached   /   Cash in transit");
+      fx(8, 0.67);
+    }
   }
 }
 function notice(s) {
@@ -143,6 +251,10 @@ function notice(s) {
   noticeTimer = setTimeout(() => ($("notice").textContent = ""), 3400);
 }
 function menu(title, body, back = home, tag = "Cold Bore") {
+  $("showcase").hidden = true;
+  preview = false;
+  binding = null;
+  $("career").disabled = !!game || !!channel;
   $("settingsBtn").disabled = !!(finished || (channel && !game));
   $("help").disabled = !!(channel && !game);
   ui.hidden = false;
@@ -163,6 +275,10 @@ function menu(title, body, back = home, tag = "Cold Bore") {
 function home() {
   channel?.close();
   channel = null;
+  preview = false;
+  $("showcase").hidden = true;
+  binding = null;
+  $("career").disabled = false;
   game = null;
   finished = false;
   paused = false;
@@ -212,11 +328,13 @@ function configure(which) {
         ["Recruit", "Veteran", "Elite"],
         level,
       ) +
+      select("personality", "Bot style", personalities, style) +
       (h ? chooser() : "") +
       action("Start match →"),
     home,
     h ? "Meridian Bank   /   vs bot" : "Northline    /    vs bot",
   );
+  $("personality").onchange = (e) => (style = e.target.selectedIndex);
   if (h) pick();
   if (h) $("role").onchange = (e) => (role = e.target.selectedIndex);
   $("difficulty").onchange = (e) => (level = e.target.selectedIndex);
@@ -231,9 +349,16 @@ function online(prefill = "") {
     "Private match",
     (document.body.dataset.rooms === "lan"
       ? "<p>Both players must open this LAN server. Share the host’s network address and room code.</p>"
-      : "<p>Relay uses EMQX’s shared test service. Game data is encrypted with the invite code. Direct mode shares network addresses. Use a nickname and invite trusted friends only.</p>") +
+      : "<p>Relay uses a shared test service. Game data is encrypted with the invite code. Direct mode shares network addresses. Use a nickname and invite trusted friends only.</p>") +
       '<label>Callsign<input type="text" id="callsign" maxlength="16" autocomplete="off"></label>' +
-      (useRelay()&&!prefill?select("transport","Connection",["Encrypted relay • beta","Direct"],direct?1:0):"")+
+      (useRelay() && !prefill
+        ? select(
+            "transport",
+            "Connection",
+            ["Encrypted relay • beta", "Direct"],
+            direct ? 1 : 0,
+          )
+        : "") +
       select(
         "mode",
         "Mode",
@@ -245,9 +370,13 @@ function online(prefill = "") {
       '<input type="text" id="code" placeholder="Room code" aria-label="Room code" maxlength="16" autocomplete="off">' +
       action("Join match", "join", "alt"),
   );
-  $("callsign").value=alias(callsign)
-  $("callsign").oninput=e=>{callsign=e.target.value;save()}
-  if($("transport"))$("transport").onchange=e=>direct=!!e.target.selectedIndex
+  $("callsign").value = alias(callsign);
+  $("callsign").oninput = (e) => {
+    callsign = e.target.value;
+    save();
+  };
+  if ($("transport"))
+    $("transport").onchange = (e) => (direct = !!e.target.selectedIndex);
   const side = () => {
     mode = $("mode").selectedIndex ? "heist" : "duel";
     $("side").innerHTML =
@@ -285,11 +414,14 @@ function room(code) {
   hostReady = guestReady = false;
   $("settingsBtn").disabled = $("help").disabled = true;
   menu("Connecting", "<p>Contacting the room service…</p>");
-  ping=0
-  rival="Opponent"
-  const viaRelay=useRelay() && (code?code.length===16:!direct)
-  const transport=viaRelay?rooms.bind(null,endpoint):connect
-  gauge=meter(m=>channel?.send(m),ms=>ping=ms)
+  ping = 0;
+  rival = "Opponent";
+  const viaRelay = useRelay() && (code ? code.length === 16 : !direct);
+  const transport = viaRelay ? rooms.bind(null, endpoint) : connect;
+  gauge = meter(
+    (m) => channel?.send(m),
+    (ms) => (ping = ms),
+  );
   channel = transport(
     code,
     (key) => {
@@ -317,9 +449,9 @@ function room(code) {
       };
     },
     () => {
-      channel.send({type:"name",name:alias(callsign)})
+      channel.send({ type: "name", name: alias(callsign) });
       if (!id) {
-        channel.send({ type: "setup", mode, role, name:alias(callsign) });
+        channel.send({ type: "setup", mode, role, name: alias(callsign) });
         lobby();
       }
     },
@@ -335,7 +467,7 @@ function room(code) {
       $("go").onclick = () => online(code);
     },
     (status) => {
-      if(game)return notice(status);
+      if (game) return notice(status);
       const line = panel.querySelector("p");
       if (line) line.textContent = status;
     },
@@ -352,9 +484,10 @@ function lobby() {
         : "Northline rooftop duel. First to three wins.") +
       "</p>" +
       (mode === "heist" ? chooser() : "") +
-      '<div class="row"><span id="players"></span><kbd id="peerStatus">IN LOBBY</kbd></div>'+action("Ready up"),
+      '<div class="row"><span id="players"></span><kbd id="peerStatus">IN LOBBY</kbd></div>' +
+      action("Ready up"),
   );
-  showNames()
+  showNames();
   pick();
   $("go").onclick = () => {
     lock();
@@ -363,12 +496,16 @@ function lobby() {
     $("go").textContent = "Waiting for opponent";
     if (id) channel.send({ type: "ready", slot: chosen });
     else {
-      channel.send({type:"ready",slot:chosen});hostReady = true;
+      channel.send({ type: "ready", slot: chosen });
+      hostReady = true;
       tryStart();
     }
   };
 }
-function showNames(){if($("players"))$("players").textContent=alias(callsign)+"  /  "+rival}
+function showNames() {
+  if ($("players"))
+    $("players").textContent = alias(callsign) + "  /  " + rival;
+}
 function tryStart() {
   if (hostReady && guestReady) {
     channel.send({ type: "begin", slot: chosen });
@@ -377,10 +514,14 @@ function tryStart() {
 }
 function message(m) {
   lastContact = performance.now();
-  if(gauge?.accept(m,lastContact))return
-  if(m.type==="name"||m.type==="setup"){rival=alias(m.name);showNames()}
-  if(m.type==="ready"&&$("peerStatus"))$("peerStatus").textContent="READY"
-  if(m.type === "rematch" && game?.phase === "over") {
+  if (gauge?.accept(m, lastContact)) return;
+  if (m.type === "name" || m.type === "setup") {
+    rival = alias(m.name);
+    showNames();
+  }
+  if (m.type === "ready" && $("peerStatus"))
+    $("peerStatus").textContent = "READY";
+  if (m.type === "rematch" && game?.phase === "over") {
     peerAgain = true;
     restart();
     return;
@@ -402,7 +543,17 @@ function message(m) {
       Array.isArray(m.g?.players) &&
       m.g.players.length === 2 &&
       m.g.mode === mode &&
-      m.g.players.every((p) => validSlot(p?.weapon)) &&
+      m.g.players.every(
+        (p) =>
+          validSlot(p?.weapon) &&
+          [p.x, p.z, p.yaw, p.hp].every(Number.isFinite),
+      ) &&
+      Array.isArray(m.g.broken) &&
+      Array.isArray(m.g.open) &&
+      m.g.escape &&
+      ["live", "ready", "result", "over"].includes(m.g.phase) &&
+      Number.isFinite(m.g.time) &&
+      Number.isFinite(m.g.timer) &&
       Array.isArray(m.g.scores) &&
       m.g.scores.length === 2 &&
       m.g.scores.every(Number.isInteger) &&
@@ -410,11 +561,13 @@ function message(m) {
       m.g.stats.length === 2 &&
       Array.isArray(m.g.events) &&
       m.g.events.every(
-        (e) => !["fire", "reload"].includes(e.type) || validSlot(e.slot),
+        (e) =>
+          !!e && (!["fire", "reload"].includes(e.type) || validSlot(e.slot)),
       ) &&
       (!m.g.replay || validSlot(m.g.replay.slot))
     ) {
-      if(m.g.time<game.time && m.g.phase!=="ready")return; game = m.g;
+      if (m.g.time < game.time && m.g.phase !== "ready") return;
+      game = m.g;
       sync();
       effects(game.events);
       game.events = [];
@@ -437,6 +590,7 @@ function prepare() {
   wake();
   try {
     view ??= new View();
+    view.configure(prefs);
     view.load(mode);
     return true;
   } catch (e) {
@@ -456,6 +610,8 @@ function sync() {
 
   keys = {};
   input = clean(game.players[id]);
+  input.scope = false;
+  input.fire = false;
   input.z = 0;
   input.x = 0;
   opponent = clean({ yaw: game.players[1 - id].yaw });
@@ -467,14 +623,17 @@ function begin() {
   active = mode === "heist" ? chosen : sniper;
   const slots = [chosen, channel ? otherWeapon : 0];
   game = newGame(mode, role, id ? slots.reverse() : slots);
-  ai = channel ? null : bot(level);
-  prediction.reset(); historyBuffer=channel?new History():null;
+  ai = channel ? null : bot(level, style);
+  prediction.reset();
+  historyBuffer = channel ? new History() : null;
   lastRound = 0;
   finished = false;
   paused = false;
   acc = 0;
   lastSent = 0;
   lastStep = 0;
+  breathAt = 0;
+  foeStep = 0;
   sync();
   ui.hidden = true;
 }
@@ -529,8 +688,15 @@ function finish() {
   const won = game.scores[id] >= 3;
   if (won) wins++;
   else losses++;
-  save();
   const stats = game.stats[id];
+  record(
+    prefs,
+    mode,
+    [game.scores[id], game.scores[1 - id]],
+    stats,
+    channel ? rival : personalities[style],
+  );
+  save();
   const accuracy = stats.shots
     ? Math.round((100 * stats.hits) / stats.shots)
     : 0;
@@ -539,6 +705,7 @@ function finish() {
     ["Shots landed", stats.hits + " / " + stats.shots],
     ["Headshots", stats.headshots],
     ["Damage", stats.damage],
+    ["Longest elimination", stats.longest || 0],
     ...(game.mode === "heist" ? [["Extractions", stats.extractions]] : []),
   ]
     .map(
@@ -582,7 +749,10 @@ function help() {
   menu(
     "Controls",
     [
-      ["Move / Look", "WASD / Mouse"],
+      ["Move / Look", "Movement keys / Mouse or arrows"],
+      ["Inspect weapon", "Hold I"],
+      ["Security booth", "Hold Q / E for power"],
+      ["Shutters", "E"],
       ["Aim", (toggle ? "Tap" : "Hold") + " Space / Hold RMB"],
       ["Fire", "F / Left click"],
       ["Heist weapons", "1  2  3  4"],
@@ -598,7 +768,92 @@ function help() {
       "<p>At 160 m a round takes about 0.2 s and drops 20 cm. Lead moving targets. An M-24 hit to the head or chest is lethal.</p>",
     game ? pause : home,
   );
+  panel.insertAdjacentHTML(
+    "afterbegin",
+    action("Edit bindings", "bind", "alt"),
+  );
+  $("bind").onclick = remap;
 }
+function remap() {
+  menu(
+    "Key bindings",
+    Object.keys(bindings)
+      .map(
+        (k) =>
+          '<div class="row">' +
+          bindings[k] +
+          '<button class="key" data-k="' +
+          k +
+          '"></button></div>',
+      )
+      .join("") + action("Restore defaults", "reset", "alt"),
+    help,
+  );
+  for (const b of panel.querySelectorAll(".key")) {
+    const k = b.dataset.k;
+    b.textContent = (prefs.binds[k] || k).replace("Key", "");
+    b.onclick = () => {
+      remap();
+      binding = k;
+      panel.querySelector('[data-k="' + k + '"]').textContent = "PRESS KEY";
+    };
+  }
+  $("reset").onclick = () => {
+    prefs.binds = {};
+    save();
+    remap();
+  };
+}
+function career() {
+  const t = prefs.totals;
+  menu(
+    "Service record",
+    [
+      ["Matches", wins + losses],
+      ["Wins", wins],
+      ["Accuracy", Math.round((100 * t.hits) / Math.max(1, t.shots)) + "%"],
+      ["Headshots", t.headshots],
+      ["Longest elimination", t.longest + " m"],
+      ["Extractions", t.extractions],
+    ]
+      .map(([k, v]) => '<div class="row">' + k + "<kbd>" + v + "</kbd></div>")
+      .join("") +
+      select(
+        "skin",
+        "Sleeve finish",
+        [
+          "Olive",
+          wins >= 1 ? "Arctic" : "Arctic · win 1",
+          wins >= 3 ? "Carbon" : "Carbon · win 3",
+        ],
+        prefs.skin,
+      ) +
+      '<p>Recent matches</p><div id="recent"></div>',
+    home,
+    "Career   /   This device",
+  );
+  for (const [j, limit] of [0, 1, 3].entries())
+    $("skin").options[j].disabled = wins < limit;
+  $("skin").onchange = (e) => {
+    prefs.skin = e.target.selectedIndex;
+    save();
+  };
+  for (const match of prefs.past) {
+    const r = document.createElement("div");
+    r.className = "row";
+    r.textContent =
+      match.mode.toUpperCase() +
+      "  /  " +
+      match.opponent +
+      "    " +
+      match.score.join(" – ");
+    $("recent").append(r);
+  }
+  display(true);
+  if (!prefs.past.length)
+    $("recent").textContent = "Complete a match to see your history.";
+}
+$("career").onclick = career;
 function settings() {
   if (finished || (channel && !game)) return;
   menu(
@@ -609,8 +864,55 @@ function settings() {
       volume +
       '"></label>' +
       select("aimMode", "Space to aim", ["Toggle", "Hold"], toggle ? 0 : 1) +
-      select("replays", "Shot replays", ["On", "Off"], replays ? 0 : 1),
+      select("replays", "Shot replays", ["On", "Off"], replays ? 0 : 1) +
+      select(
+        "quality",
+        "Graphics",
+        ["Performance", "Balanced", "Cinematic"],
+        prefs.quality,
+      ) +
+      select("minimal", "HUD", ["Standard", "Minimal"], prefs.minimal ? 1 : 0) +
+      '<label>Field of view<input id="fov" type="range" min="55" max="92" value="' +
+      prefs.fov +
+      '"></label>' +
+      weapons
+        .map(
+          (w, i) =>
+            "<label>" +
+            w.name +
+            ' aim speed<input type="range" min=".3" max="2" step=".05" id="ads' +
+            i +
+            '" value="' +
+            prefs.ads[i] +
+            '"></label>',
+        )
+        .join("") +
+      action("Key bindings", "bind", "alt"),
     game ? pause : home,
+  );
+  $("bind").onclick = remap;
+  function apply() {
+    save();
+    view?.configure(prefs);
+  }
+  $("fov").oninput = (e) => {
+    prefs.fov = +e.target.value;
+    apply();
+  };
+  $("quality").onchange = (e) => {
+    prefs.quality = e.target.selectedIndex;
+    apply();
+  };
+  $("minimal").onchange = (e) => {
+    prefs.minimal = !!e.target.selectedIndex;
+    apply();
+  };
+  weapons.forEach(
+    (w, i) =>
+      ($("ads" + i).oninput = (e) => {
+        prefs.ads[i] = +e.target.value;
+        save();
+      }),
   );
   $("aimMode").onchange = (e) => {
     toggle = e.target.selectedIndex === 0;
@@ -670,6 +972,19 @@ window.onblur = () => {
   }
 };
 document.onkeydown = (e) => {
+  if (binding) {
+    e.preventDefault();
+    if (e.code === "Escape") return remap();
+    if (!/^(Key[A-Z]|Space|ShiftLeft)$/.test(e.code))
+      return notice("Use a letter, Space or left Shift.");
+    const other = translate(e.code, prefs.binds);
+    if (bindings[other]) prefs.binds[other] = prefs.binds[binding] || binding;
+    prefs.binds[binding] = e.code;
+    save();
+    remap();
+    return;
+  }
+  const translated = translate(e.code, prefs.binds);
   if (e.code === "Escape") {
     if (game && !paused && !finished) {
       document.exitPointerLock?.();
@@ -698,11 +1013,11 @@ document.onkeydown = (e) => {
       active = slot;
       keys.aimLatch = false;
     }
-    if (e.code === "KeyF") input.fire = true;
-    press(keys, e.code, toggle);
+    if (translated === "KeyF") input.fire = true;
+    press(keys, translated, toggle);
   }
 };
-document.onkeyup = (e) => (keys[e.code] = false);
+document.onkeyup = (e) => (keys[translate(e.code, prefs.binds)] = false);
 document.onmousemove = (e) => {
   if (
     !game ||
@@ -712,7 +1027,12 @@ document.onmousemove = (e) => {
   )
     return;
   const scale =
-    0.002 * sense * (input.scope ? weapons[game.players[id].weapon].scale : 1);
+    0.002 *
+    sense *
+    (input.scope
+      ? weapons[game.players[id].weapon].scale *
+        prefs.ads[game.players[id].weapon]
+      : 1);
   input.yaw += e.movementX * scale;
   input.pitch = clamp(input.pitch - e.movementY * scale, -1.47, 1.47);
 };
@@ -738,11 +1058,23 @@ function controls() {
   input.low = !!key("C");
   input.reload = !!key("R");
   input.use = !!key("E");
+  input.inspect = !!key("I") && !input.held && !input.fire;
+  input.camera =
+    !!key("Q") &&
+    mode === "heist" &&
+    game.power &&
+    Math.hypot(game.players[id].x - 13, game.players[id].z) < 2.6;
+  if (input.camera) {
+    input.fire = input.held = input.scope = false;
+    input.z = input.x = 0;
+  }
 }
 function frame(now) {
   requestAnimationFrame(frame);
   const delta = Math.min((now - previous) / 1000, 0.16);
   previous = now;
+  if (preview && !game && !ui.hidden)
+    armory?.draw(now, chosen, preview === "operator");
   if (!game || finished || (paused && !channel)) return;
   controls();
   if (!paused) {
@@ -756,7 +1088,7 @@ function frame(now) {
       1.47,
     );
   }
-  if(channel)gauge.tick(now);
+  if (channel) gauge.tick(now);
   if (channel && now - lastContact > 2500) {
     if (!stalled) {
       notice("Waiting for opponent…");
@@ -784,22 +1116,33 @@ function frame(now) {
       if (channel && now > onlineTimeout)
         opponent = clean({ yaw: opponent.yaw, pitch: opponent.pitch });
       const second = ai ? ai(game) : opponent;
-      if (ai && game.mode === "heist") second.slot = game.loadout[1];
-      step(game,[input,second],historyBuffer,channel?[0,ping+65]:null);
+      if (ai && game.mode === "heist" && game.phase === "ready")
+        second.slot = game.loadout[1];
+      step(
+        game,
+        [input, second],
+        historyBuffer,
+        channel ? [0, ping + 65] : null,
+      );
       acc -= dt;
       input.fire = opponent.fire = false;
       sync();
     }
     if (
       channel &&
-      (now - lastSent > (channel.kind==="relay"?78:32) || game.events.length || game.phase === "over")
+      (now - lastSent > (channel.kind === "relay" ? 78 : 32) ||
+        game.events.length ||
+        game.phase === "over")
     ) {
       channel.send({ type: "state", g: game });
       lastSent = now;
     }
     effects(game.events);
     game.events = [];
-  } else if (now - lastSent > (channel.kind==="relay"?78:28) || input.fire) {
+  } else if (
+    now - lastSent > (channel.kind === "relay" ? 78 : 28) ||
+    input.fire
+  ) {
     channel.send({ type: "input", input, round: game.round });
     lastSent = now;
     input.fire = false;
@@ -809,8 +1152,28 @@ function frame(now) {
     play(5.2, 0.42, 0.43, 0.84 + Math.random() * 0.25);
     lastStep = game.time + (p.speed > 4 ? 0.29 : 0.5);
   }
-  view.ping=channel?ping:null; view.rival=channel?rival:""
-  view.draw(channel&&id?prediction.draw(game,id,input,delta,now,ping):game, id, input, delta, replays && !skip);
+  const foe = game.players[1 - id];
+  if (game.phase === "live") {
+    if (foe.speed > 1 && !foe.low && game.time > foeStep) {
+      const [gain, pan] = spatial(foe);
+      if (Math.hypot(foe.x - p.x, foe.z - p.z) < 18)
+        play(5.2, 0.4, gain * 0.45, 0.92, 0, pan);
+      foeStep = game.time + (foe.speed > 4 ? 0.29 : 0.51);
+    }
+    if (p.stamina < 27 && game.time > breathAt) {
+      fx(7, 0.66);
+      breathAt = game.time + 2.45;
+    }
+  }
+  view.ping = channel ? ping : null;
+  view.rival = channel ? rival : "";
+  view.draw(
+    channel && id ? prediction.draw(game, id, input, delta, now, ping) : game,
+    id,
+    input,
+    delta,
+    replays && !skip,
+  );
   if (game.phase === "over") finish();
 }
 soundIcon();

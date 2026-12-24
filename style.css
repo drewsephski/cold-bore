@@ -507,3 +507,86 @@ main.ingame header {
     padding: 4px 0;
   }
 }
+#art {
+  animation: infiltrate 24s alternate infinite ease-in-out;
+}
+@keyframes infiltrate {
+  to {
+    transform: scale(1.055) translateX(-0.9%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #art {
+    animation: none;
+  }
+}
+#panel .key {
+  padding: 5px 12px;
+  border: var(--rule);
+  color: var(--hot);
+  font: 600 12px var(--mono);
+}
+#panel input#callsign {
+  width: 56%;
+  height: 34px;
+  margin: 0;
+  padding: 6px;
+  font-size: 14px;
+  letter-spacing: 1px;
+}
+#panel input#invite {
+  font-size: clamp(14px, 1.6vw, 20px);
+  letter-spacing: 2px;
+}
+#recent {
+  font: 13px var(--mono);
+  color: #d5dedf;
+}
+#career {
+  padding: 8px 0;
+}
+#panel select {
+  max-width: 62%;
+}
+#career {
+  margin-left: clamp(20px, 4vw, 70px);
+}
+#showcase {
+  position: absolute;
+  top: 16vh;
+  bottom: 17vh;
+  left: max(48vw, 520px);
+  right: 5vw;
+  background: radial-gradient(ellipse, #234451e0, #091013f5 75%);
+  border: var(--rule);
+  pointer-events: none;
+}
+#preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#caption {
+  position: absolute;
+  left: 6%;
+  bottom: 7%;
+  font: 600 14px var(--mono);
+  letter-spacing: 2px;
+  color: #ffc19e;
+  text-transform: uppercase;
+}
+#showcase::before {
+  content: "FIELD KIT    /    03";
+  position: absolute;
+  top: 7%;
+  left: 6%;
+  font: 600 12px var(--mono);
+  letter-spacing: 2px;
+  color: #c3cdd1;
+}
+@media (max-width: 960px) {
+  #showcase {
+    display: none;
+  }
+}

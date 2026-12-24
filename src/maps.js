@@ -58,8 +58,10 @@ export function intersect(a, d, b, pad = 0) {
     ["y", "h"],
     ["z", "d"],
   ]) {
-    const center = k === "y" ? (b.y ?? b.h / 2) : b[k],
-      r = b[size] * 0.5 + pad;
+    const base =
+      k === "y" && b.z >= -35 && (b.z <= -24 || b.kind === "marble") ? 2.4 : 0;
+    const center = k === "y" ? (b.y ?? (b.h - base) / 2) : b[k],
+      r = (b[size] + base) * 0.5 + pad;
     const p = center - a[k];
     if (Math.abs(d[k]) < 1e-9) {
       if (Math.abs(p) > r) return Infinity;
@@ -73,44 +75,83 @@ export function intersect(a, d, b, pad = 0) {
   }
   return near;
 }
-export function cover(mode, a, d, pad = 0,g) {
+export function cover(mode, a, d, pad = 0, g) {
   let f = Infinity;
   for (const b of maps[mode].boxes) f = Math.min(f, intersect(a, d, b, pad));
-  if(mode==="heist"&&!pad){
-    for(const b of gates(g))f=Math.min(f,intersect(a,d,b))
-    if(Math.min(a.z,a.z+d.z)<-18 || Math.max(Math.abs(a.x),Math.abs(a.x+d.x))>10.45)f=Math.min(f,terrain(a,d))
+  if (mode === "heist" && !pad) {
+    for (const b of gates(g)) f = Math.min(f, intersect(a, d, b));
+    if (
+      Math.min(a.z, a.z + d.z) < -18 ||
+      Math.max(Math.abs(a.x), Math.abs(a.x + d.x)) > 10.45
+    )
+      f = Math.min(f, terrain(a, d));
   }
   return f;
 }
 
 // Broad steps to the lower vault, and two raised galleries with ramps.
-export function floorY(x,z){
-  if(z<-19&&z>-40)return Math.max(-2.4,(z+19)*.4)
-  if(Math.abs(x)>10.5&&Math.abs(z)<14)return Math.min(2.8,(14-Math.abs(z))*.4)
-  return 0
+export function floorY(x, z) {
+  if (z < -19 && z > -40) return Math.max(-2.4, (z + 19) * 0.4);
+  if (Math.abs(x) > 10.5 && Math.abs(z) < 14)
+    return Math.min(2.8, (14 - Math.abs(z)) * 0.4);
+  return 0;
 }
-export const exits=[exit,{x:-12,z:30},{x:12,z:30}]
-export const panels=[]
-for(const s of [-1,1]){
-  for(let j=-14;j<14;j++)add(bank,s*10.5,j+.5,.28,1,.86+floorY(11,j+.5),"rail")
-  for(const z of [-13,6,17])for(const dx of [-1.72,1.72])
-    panels.push({x:4.8*s+dx,y:1.44,z,w:.59,h:.32,d:.059,kind:"screen"})
-  for(const z of [-8,8])panels.push({x:5,y:1.4,z:s*z+(s<0?1:0),w:2.25,h:2.8,d:.035,kind:"pane"})
+export const exits = [exit, { x: -12, z: 30 }, { x: 12, z: 30 }];
+export const panels = [];
+for (const s of [-1, 1]) {
+  for (let j = -14; j < 14; j++)
+    add(bank, s * 10.5, j + 0.5, 0.28, 1, 0.86 + floorY(11, j + 0.5), "rail");
+  for (const z of [-13, 6, 17])
+    for (const dx of [-1.72, 1.72])
+      panels.push({
+        x: 4.8 * s + dx,
+        y: 1.44,
+        z,
+        w: 0.59,
+        h: 0.32,
+        d: 0.059,
+        kind: "screen",
+      });
+  for (const z of [-8, 8])
+    panels.push({
+      x: s * 5,
+      y: 1.4,
+      z: z + (s < 0 ? 1 : 0),
+      w: 2.25,
+      h: 2.8,
+      d: 0.035,
+      kind: "pane",
+    });
 }
-for (const pane of panels.filter(p=>p.kind==='pane'))pane.x=pane.z===-7||pane.z===9?-5:5
+
 // Security booth on the east gallery, two shutter controls, north wing doors.
-add(bank,13,0,2.15,1.3,4.1,"desk")
-for(const s of [-1,1])add(bank,14.75,s*3,2.5,.23,5.4,"office")
-export const doors=[-1,1].map(s=>({x:s*4.85,z:-19,w:4,d:.22,h:3.4,kind:"door"}))
-export function gates(g){return g?.mode==='heist'?doors.filter((_,j)=>!g.open?.[j]):[]}
-export function terrain(a,d) {
+add(bank, 13, 0, 2.15, 1.3, 4.1, "desk");
+for (const s of [-1, 1]) add(bank, 14.75, s * 3, 2.5, 0.23, 5.4, "office");
+export const doors = [-1, 1].map((s) => ({
+  x: s * 4.85,
+  z: -19,
+  w: 4,
+  d: 0.22,
+  h: 3.4,
+  kind: "door",
+}));
+export function gates(g) {
+  return g?.mode === "heist" ? doors.filter((_, j) => !g.open?.[j]) : [];
+}
+export function terrain(a, d) {
   // Subsample across slope boundaries, then refine the first intersection.
-  const n=Math.max(1,Math.ceil(Math.hypot(d.x,d.z)/.5))
-  const inside=u=>a.y+u*d.y<floorY(a.x+u*d.x,a.z+u*d.z)
-  for(let j=1;j<=n;j++)if(inside(j/n)){
-    let l=(j-1)/n,r=j/n
-    for(let k=0;k<9;k++){let mid=(l+r)/2;if(inside(mid))r=mid;else l=mid}
-    return r
-  }
-  return Infinity
+  const n = Math.max(1, Math.ceil(Math.hypot(d.x, d.z) / 0.5));
+  const inside = (u) => a.y + u * d.y < floorY(a.x + u * d.x, a.z + u * d.z);
+  for (let j = 1; j <= n; j++)
+    if (inside(j / n)) {
+      let l = (j - 1) / n,
+        r = j / n;
+      for (let k = 0; k < 9; k++) {
+        let mid = (l + r) / 2;
+        if (inside(mid)) r = mid;
+        else l = mid;
+      }
+      return r;
+    }
+  return Infinity;
 }

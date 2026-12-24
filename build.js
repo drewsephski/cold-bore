@@ -21,7 +21,7 @@ const page = html
 await writeFile("docs/index.html", page);
 await writeFile("docs/style.css", css);
 await writeFile("docs/game.js", "/* Three.js\n" + lic + "*/\n" + js);
-for (const f of ["field.mp3", "cover.webp"])
+for (const f of ["zero.mp3", "field.mp3", "cover.webp"])
   await copyFile("assets/" + f, "docs/" + f);
 await mkdir("dist", { recursive: true });
 const encode = async (name, type) =>
@@ -43,9 +43,13 @@ function inline() {
       "<script>/*" +
       lic +
       "*/\n" +
-      js.replaceAll("field.mp3", sound).replaceAll("</script", "<\\/script") +
+      js
+        .replaceAll("zero.mp3", zero)
+        .replaceAll("field.mp3", sound)
+        .replaceAll("</script", "<\\/script") +
       "</script>",
   );
 }
+const zero = await encode("zero.mp3", "audio/mpeg");
 const sound = await encode("field.mp3", "audio/mpeg");
 await writeFile("dist/Cold-Bore.html", inline());

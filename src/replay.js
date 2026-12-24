@@ -1,6 +1,6 @@
 import { gravity, clamp } from "./game.js";
 import { weapons } from "./arsenal.js";
-import { cover,floorY } from "./maps.js";
+import { cover, floorY } from "./maps.js";
 import * as T from "three";
 // Actual shot endpoints plus the ballistic sag relative to their chord.
 export function sample(shot, u) {
@@ -13,10 +13,11 @@ export function sample(shot, u) {
 }
 export function playback(g) {
   const s = g.replay,
-    elapsed = 4 - g.timer - 0.38;
+    elapsed = 4 - g.timer - 0.12;
   if (!s || g.phase !== "result" || elapsed < 0 || elapsed > 2.48) return null;
   const time = elapsed / 2.48;
-  const u = 1 - (1 - Math.min(1, elapsed / 1.74)) ** 1.8;
+  const intro = elapsed < 0.59;
+  const u = 1 - (1 - clamp((elapsed - 0.59) / 1.15, 0, 1)) ** 1.8;
   const victim = g.players[1 - s.id],
     from = s.from;
   const blend = (k) => from[k] + (victim[k] - from[k]) * u;
@@ -32,6 +33,7 @@ export function playback(g) {
   const fall = clamp((elapsed - 1.74) / 0.68, 0, 1);
   return {
     time,
+    intro,
     elapsed,
     u,
     target,
@@ -65,7 +67,34 @@ export class Director {
       dist = axis.length();
     axis.normalize();
     const right = new T.Vector3(-axis.z, 0, axis.x).normalize();
+    const side = (g.round + s.id + s.slot) % 2 ? 1 : -1;
+    right.multiplyScalar(side);
     const v = r.point;
+    if (r.intro && r.shooter) {
+      this.clear();
+      const p = r.shooter;
+      const focus = new T.Vector3(
+        p.x,
+        floorY(p.x, p.z) + (p.low ? 0.93 : 1.45),
+        p.z,
+      );
+      const arm = axis
+        .clone()
+        .multiplyScalar(-1.8 + r.elapsed)
+        .addScaledVector(right, 0.89);
+      arm.y = 0.38;
+      cam.position
+        .copy(focus)
+        .addScaledVector(
+          arm,
+          Math.min(1, cover(g.mode, focus, arm, 0, g) * 0.9),
+        );
+      cam.fov = 46;
+      cam.lookAt(focus.addScaledVector(axis, 1.45));
+      cam.updateProjectionMatrix();
+      cam.updateMatrixWorld();
+      return;
+    }
     const len = Math.min(1.6, dist * r.u);
     this.trail.visible = this.round.visible = r.u < 1;
     this.trail.position.copy(v).addScaledVector(axis, -len / 2);
@@ -79,9 +108,12 @@ export class Director {
     const arm = new T.Vector3().copy(axis).multiplyScalar(-0.66 - 1.9 * close);
     arm.addScaledVector(right, 0.21 + 0.56 * close + 0.47 * r.fall);
     arm.y += 0.105 + 0.36 * close + 0.29 * r.fall;
-    const limit = cover(g.mode, v, arm);
+    const limit = cover(g.mode, v, arm, 0, g);
     cam.position.copy(v).addScaledVector(arm, Math.min(1, limit * 0.88));
-    cam.position.y = Math.max(floorY(cam.position.x,cam.position.z)+0.24, cam.position.y);
+    cam.position.y = Math.max(
+      floorY(cam.position.x, cam.position.z) + 0.24,
+      cam.position.y,
+    );
     const focus = v.clone().addScaledVector(axis, 1.55 * (1 - close));
     focus.y -= close * (0.15 + 0.66 * r.fall);
     cam.fov = 39;
@@ -118,7 +150,9 @@ export class Director {
         s.meters +
         " m    /    " +
         Math.round(s.flight * 1000) +
-        " ms",
+        " ms    /    " +
+        s.damage +
+        " DMG",
       w * 0.05,
       h - bar * 0.4,
     );

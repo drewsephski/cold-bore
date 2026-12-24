@@ -1,15 +1,26 @@
-import {RoundedBoxGeometry} from "three/addons/geometries/RoundedBoxGeometry.js"
-const bevel=new RoundedBoxGeometry(1,1,1,1,.12)
-function fabric(){
- const pixels=new Uint8Array(64*64*4)
- for(let i=0;i<4096;i++){
- const v=211+Math.round(14*Math.sin((i%64+Math.floor(i/64))*1.57)+16*Math.cos(i*2.15))
- pixels.set([v,v,v,255],4*i)
- }
- const tex=new T.DataTexture(pixels,64,64);tex.needsUpdate=true;tex.magFilter=T.LinearFilter;tex.generateMipmaps=true;tex.minFilter=T.LinearMipMapLinearFilter;return tex
+import { trousers } from "./rig.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+const bevel = new RoundedBoxGeometry(1, 1, 1, 1, 0.12);
+function fabric() {
+  const pixels = new Uint8Array(64 * 64 * 4);
+  for (let i = 0; i < 4096; i++) {
+    const v =
+      211 +
+      Math.round(
+        14 * Math.sin(((i % 64) + Math.floor(i / 64)) * 1.57) +
+          16 * Math.cos(i * 2.15),
+      );
+    pixels.set([v, v, v, 255], 4 * i);
+  }
+  const tex = new T.DataTexture(pixels, 64, 64);
+  tex.needsUpdate = true;
+  tex.magFilter = T.LinearFilter;
+  tex.generateMipmaps = true;
+  tex.minFilter = T.LinearMipMapLinearFilter;
+  return tex;
 }
-const woven=fabric()
-import {floorY} from "./maps.js"
+const woven = fabric();
+import { floorY } from "./maps.js";
 import * as T from "three";
 const cube = new T.BoxGeometry(),
   round = new T.SphereGeometry(1, 16, 12),
@@ -23,13 +34,26 @@ export function part(parent, color, x, y, z, w, h, d, geometry = cube) {
       roughness: 0.72,
       metalness: 0.16,
     });
-    if([0x53594c,0x393d31,0x4a5146,0x4c5044,0x282c28,0x24292a].includes(color)){
-      mat.map=woven;mat.bumpMap=woven;mat.bumpScale=.013;mat.metalness=0
+    if (
+      [0x53594c, 0x393d31, 0x4a5146, 0x4c5044, 0x282c28, 0x24292a].includes(
+        color,
+      )
+    ) {
+      mat.map = woven;
+      mat.bumpMap = woven;
+      mat.bumpScale = 0.013;
+      mat.metalness = 0;
     }
-    if([0x333c41,0x3d4549,0x575f5e].includes(color)){mat.metalness=.48;mat.roughness=.32}
+    if ([0x333c41, 0x3d4549, 0x575f5e].includes(color)) {
+      mat.metalness = 0.48;
+      mat.roughness = 0.32;
+    }
     materials.set(color, mat);
   }
-  const m = new T.Mesh(geometry===cube&&Math.min(w,h,d)>.048?bevel:geometry, mat);
+  const m = new T.Mesh(
+    geometry === cube && Math.min(w, h, d) > 0.048 ? bevel : geometry,
+    mat,
+  );
   m.position.set(x, y, z);
   m.scale.set(w, h, d);
   parent.add(m);
@@ -51,7 +75,7 @@ export function gun(arms = true) {
   box(body, 0, 0, -0.45, 0.088, 0.12, 0.84);
   box(black, 0, 0.062, -0.42, 0.073, 0.028, 0.7);
   box(body, 0, -0.02, -0.03, 0.106, 0.17, 0.29);
-  rifle.userData.mag=box(black, 0, -0.11, -0.35, 0.074, 0.16, 0.12);
+  rifle.userData.mag = box(black, 0, -0.11, -0.35, 0.074, 0.16, 0.12);
   pipe(gunmetal, 0, 0.02, -1.02, 0.025, 0.5);
   pipe(black, 0, 0.02, -1.31, 0.045, 0.28);
   for (let j = 0; j < 8; j++)
@@ -126,7 +150,8 @@ export function gun(arms = true) {
   part(bolt, black, 0.132, 0.054, -0.2, 0.033, 0.03, 0.03, round);
   rifle.userData.bolt = bolt;
   if (arms) {
-    const start=rifle.children.length; const sleeve = box(0x4c5044, -0.19, -0.23, -0.39, 0.129, 0.142, 0.5);
+    const start = rifle.children.length;
+    const sleeve = box(0x4c5044, -0.19, -0.23, -0.39, 0.129, 0.142, 0.5);
     sleeve.rotation.set(0.69, -0.67, 0.2);
     box(black, -0.075, -0.117, -0.528, 0.13, 0.13, 0.14, round);
     for (let i = 0; i < 4; i++)
@@ -140,7 +165,8 @@ export function gun(arms = true) {
         0.017,
         round,
       );
-    hands(rifle,start);box(black, 0.09, -0.117, -0.12, 0.092, 0.115, 0.16, round);
+    hands(rifle, start);
+    box(black, 0.09, -0.117, -0.12, 0.092, 0.115, 0.16, round);
     for (let i = 0; i < 3; i++)
       box(
         0x343c36,
@@ -175,11 +201,13 @@ export function firearm(slot, arms = true) {
     m.rotation.set(a, b, 0);
     return m;
   };
-  const mag=new T.Group();root.add(mag);root.userData.mag=mag
-  const magPart=(...args)=>part(mag,...args)
+  const mag = new T.Group();
+  root.add(mag);
+  root.userData.mag = mag;
+  const magPart = (...args) => part(mag, ...args);
   if (pistol) {
-    magPart(ink,0,-.137,-.024,.054,.141,.061).rotation.x=-.25
-    magPart(steel,0,-.202,-.015,.069,.017,.085)
+    magPart(ink, 0, -0.137, -0.024, 0.054, 0.141, 0.061).rotation.x = -0.25;
+    magPart(steel, 0, -0.202, -0.015, 0.069, 0.017, 0.085);
     const slide = new T.Group();
     root.add(slide);
     root.userData.slide = slide;
@@ -285,7 +313,8 @@ export function firearm(slot, arms = true) {
   }
   if (arms) {
     for (const s of [-1, 1]) {
-      const start=root.children.length;const support = !pistol && s < 0;
+      const start = root.children.length;
+      const support = !pistol && s < 0;
       const z = support ? -0.425 : -0.052;
       const x = support ? -0.057 : s * 0.044;
       const y = support ? -0.068 : -0.119;
@@ -303,33 +332,54 @@ export function firearm(slot, arms = true) {
           round,
         );
       box(ink, x, y - 0.046, z + 0.063, 0.134, 0.052, 0.071).rotation.x = 0.56;
-      if(s<0)hands(root,start)
+      if (s < 0) hands(root, start);
     }
   }
   return root;
 }
-function hands(root,start){
- const support=new T.Group()
- for(const m of root.children.slice(start))support.add(m)
- root.add(support);root.userData.support=support
- for(let j=0;j<3;j++)part(support,0x343b34,-.098,-.109-j*.012,-.379,.09,.015,.053,round)
+function hands(root, start) {
+  const support = new T.Group();
+  for (const m of root.children.slice(start)) support.add(m);
+  root.add(support);
+  root.userData.support = support;
+  for (let j = 0; j < 3; j++)
+    part(
+      support,
+      0x343b34,
+      -0.098,
+      -0.109 - j * 0.012,
+      -0.379,
+      0.09,
+      0.015,
+      0.053,
+      round,
+    );
 }
-export function handleWeapon(gun,p,tilt){
- const {mag,support,bolt,slide}=gun.userData
- const phase=1-p.reload/(p.reloadLength||1)
- const reach=Math.min(1,tilt*2),drop=Math.max(0,Math.sin((phase-.18)*Math.PI/.61))*(phase<.8?1:0)
- if(mag){
-   mag.userData.rest??=mag.position.clone()
-   mag.position.copy(mag.userData.rest)
-   mag.position.y-=drop*.29;mag.position.x-=drop*.065
-   mag.rotation.z=drop*(p.emptyReload?.5:.22)
- }
- if(support){
-   support.position.set(-drop*.05,-drop*.27-.06*reach,reach*[.19,0,.17,.17][p.weapon])
-   support.rotation.z=reach*.18
- }
- if(bolt)bolt.rotation.z=.8*Math.max(0,1-Math.abs(p.cool-.86)*2.3)
- if(slide&&p.ammo===0)slide.position.z=.037
+export function handleWeapon(gun, p, tilt) {
+  const { mag, support, bolt, slide } = gun.userData;
+  const phase = 1 - p.reload / (p.reloadLength || 1);
+  const reach = Math.min(1, tilt * 2),
+    drop =
+      Math.max(0, Math.sin(((phase - 0.18) * Math.PI) / 0.61)) *
+      (phase < 0.8 ? 1 : 0);
+  if (mag) {
+    mag.userData.rest ??= mag.position.clone();
+    mag.position.copy(mag.userData.rest);
+    mag.position.y -= drop * 0.29;
+    mag.position.x -= drop * 0.065;
+    mag.rotation.z = drop * (p.emptyReload ? 0.5 : 0.22);
+  }
+  if (support) {
+    support.position.set(
+      -drop * 0.05,
+      -drop * 0.27 - 0.06 * reach,
+      reach * [0.19, 0, 0.17, 0.17][p.weapon],
+    );
+    support.rotation.z = reach * 0.18;
+  }
+  if (bolt)
+    bolt.rotation.z = 0.8 * Math.max(0, 1 - Math.abs(p.cool - 0.86) * 2.3);
+  if (slide && p.ammo === 0) slide.position.z = 0.037;
 }
 function limb(parent, c, x, y, z, r, len, deep = r) {
   return part(parent, c, x, y, z, r, len, deep, round);
@@ -355,9 +405,9 @@ export function soldier() {
     leg.add(calf);
     calf.position.y = -0.41;
     legs.push({ leg, calf });
-    limb(leg, cloth, 0, -0.204, 0, 0.116, 0.28, 0.128);
+
     part(leg, kit, s * 0.084, -0.203, 0.005, 0.1, 0.161, 0.17);
-    limb(calf, kit, 0, -0.178, 0.012, 0.101, 0.234, 0.108);
+
     limb(calf, armor, 0, -0.023, -0.084, 0.094, 0.104, 0.055);
     limb(calf, boot, 0, -0.359, -0.046, 0.11, 0.105, 0.182);
     part(calf, boot, 0, -0.422, -0.051, 0.181, 0.041, 0.281);
@@ -406,34 +456,61 @@ export function soldier() {
   flame.material = new T.MeshBasicMaterial({ color: 0xffdb86 });
   const bag = part(upper, 0xbb7932, 0, 1.15, 0.36, 0.5, 0.47, 0.21);
   // Helmet hardware, sealed goggles, vest loops, webbing and pads.
-  for(const s of [-1,1]){
-    part(upper,0x54727b,s*.057,1.652,-.214,.101,.049,.025,round)
-    part(upper,0xcad6ca,s*.057,1.669,-.235,.069,.005,.006)
-    part(upper,kit,s*.139,1.222,-.241,.043,.37,.027)
-    part(upper,boot,s*.172,1.674,.031,.06,.155,.107)
-    for(let j=0;j<4;j++)part(upper,armor,s*.181,1.01+j*.051,-.221,.057,.025,.046)
+  for (const s of [-1, 1]) {
+    part(upper, 0x54727b, s * 0.057, 1.652, -0.214, 0.101, 0.049, 0.025, round);
+    part(upper, 0xcad6ca, s * 0.057, 1.669, -0.235, 0.069, 0.005, 0.006);
+    part(upper, kit, s * 0.139, 1.222, -0.241, 0.043, 0.37, 0.027);
+    part(upper, boot, s * 0.172, 1.674, 0.031, 0.06, 0.155, 0.107);
+    for (let j = 0; j < 4; j++)
+      part(
+        upper,
+        armor,
+        s * 0.181,
+        1.01 + j * 0.051,
+        -0.221,
+        0.057,
+        0.025,
+        0.046,
+      );
   }
-  for(let j=-3;j<=3;j++)part(upper,0x43483f,j*.021,1.56,-.198,.012,.042,.031)
-  const shadow=new T.Mesh(new T.CircleGeometry(.48,22),new T.MeshBasicMaterial({color:0x071216,transparent:true,opacity:.33,depthWrite:false}))
-  shadow.rotation.x=-Math.PI/2;shadow.position.y=.06;man.add(shadow)
-  man.traverse(o=>{if(o.isMesh&&o!==shadow)o.castShadow=true})
-  man.userData = { upper, legs, flame, bag, rig, guns,shadow };
+  for (let j = -3; j <= 3; j++)
+    part(upper, 0x43483f, j * 0.021, 1.56, -0.198, 0.012, 0.042, 0.031);
+  const shadow = new T.Mesh(
+    new T.CircleGeometry(0.48, 22),
+    new T.MeshBasicMaterial({
+      color: 0x071216,
+      transparent: true,
+      opacity: 0.33,
+      depthWrite: false,
+    }),
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.06;
+  man.add(shadow);
+  const skin = trousers(man, legs, materials.get(cloth));
+  man.traverse((o) => {
+    if (o.isMesh && o !== shadow) o.castShadow = true;
+  });
+  man.userData = { upper, legs, flame, bag, rig, guns, shadow, skin };
   return man;
 }
 export function pose(actor, p, t, hasBag, fall = 0) {
   const { upper, legs, flame, bag, rig, guns } = actor.userData;
-  const state=actor.userData
-  const dt=Math.max(0,t-(state.time??t))
-  state.time=t
-  const smooth=dt>.3||!dt?1:1-Math.exp(-dt*14)
-  state.stride=(state.stride||0)+(Math.min(1,p.speed/3)-(state.stride||0))*smooth
-  state.crouch=(state.crouch||0)+(Number(p.low)-(state.crouch||0))*smooth
-  state.shadow.visible=fall<.1
+  const state = actor.userData;
+  const dt = Math.max(0, t - (state.time ?? t));
+  state.time = t;
+  const smooth = dt > 0.3 || !dt ? 1 : 1 - Math.exp(-dt * 14);
+  state.stride =
+    (state.stride || 0) +
+    (Math.min(1, p.speed / 3) - (state.stride || 0)) * smooth;
+  state.crouch =
+    (state.crouch || 0) + (Number(p.low) - (state.crouch || 0)) * smooth;
+  state.shadow.visible = fall < 0.1;
   const stride = state.stride,
     walk = p.walk,
     low = state.crouch;
-  const hit = Math.max(0, 1 - (t - p.hitAt) / 0.24);
-  actor.position.set(p.x, floorY(p.x,p.z)+0.22 * fall, p.z);
+  const hit = Math.min(1, Math.max(0, 1 - (t - p.hitAt) / 0.24));
+  actor.position.set(p.x, floorY(p.x, p.z) + 0.22 * fall, p.z);
   actor.rotation.set(-0.18 * fall, -p.yaw, fall * 1.46, "YXZ");
   upper.position.y =
     -0.59 * low + Math.cos(walk * 2) * 0.021 * stride + Math.sin(t * 3) * 0.006;
@@ -450,17 +527,20 @@ export function pose(actor, p, t, hasBag, fall = 0) {
       low * 1.71 +
       0.45 * fall;
     leg.position.y = 0.855 - low * 0.39;
-    leg.rotation.z=(j?1:-1)*(.08+low*.28+fall*.27)+Math.cos(phase)*p.lean*.32;
+    leg.rotation.z =
+      (j ? 1 : -1) * (0.08 + low * 0.28 + fall * 0.27) +
+      Math.cos(phase) * p.lean * 0.32;
     leg.rotation.x =
       knee * 0.5 + Math.sin(phase) * stride * (low ? 0.29 : 0.53);
     calf.rotation.x = -knee;
-    const lift=.05*Math.max(0,Math.cos(phase))*stride
-    leg.position.y=.84-.32*low+lift-.07*Math.abs(Math.sin(phase))*stride
-    calf.rotation.z=fall*(j?-.47:.28)
-
+    const lift = 0.05 * Math.max(0, Math.cos(phase)) * stride;
+    leg.position.y =
+      0.84 - 0.32 * low + lift - 0.07 * Math.abs(Math.sin(phase)) * stride;
+    calf.rotation.z = fall * (j ? -0.47 : 0.28);
   });
+  state.skin();
   bag.visible = hasBag;
-  rig.position.y=1.43-(p.using?.24:0)-Math.min(.2,fall*.3);
+  rig.position.y = 1.43 - (p.using ? 0.24 : 0) - Math.min(0.2, fall * 0.3);
   rig.rotation.x =
     p.pitch +
     p.kick * 2 -

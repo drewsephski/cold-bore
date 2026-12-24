@@ -1,10 +1,18 @@
+import { Tape } from "./tape.js";
 import { weapons, sniper } from "./arsenal.js";
 import { playback, Director } from "./replay.js";
 import * as T from "three";
 import { arena } from "./scene.js";
-import { handleWeapon,cylinder,firearm, soldier, part, pose } from "./models.js";
+import {
+  handleWeapon,
+  cylinder,
+  firearm,
+  soldier,
+  part,
+  pose,
+} from "./models.js";
 import { aim, eye, clamp, distance } from "./game.js";
-import { vault, exit, cover,doors,floorY } from "./maps.js";
+import { vault, exit, cover, doors, floorY } from "./maps.js";
 const hot = "#ff793d",
   ice = "#c5f6fc",
   cream = "#f6f6ed";
@@ -35,15 +43,29 @@ export class View {
     );
     this.levels = {};
     this.actor = soldier();
+    this.shooter = soldier();
+    this.tape = new Tape();
     this.flying = [];
     this.zoom = 0;
     this.hurt = 0;
     this.hit = 0;
-    this.flash = 0;this.quality=1;this.fov=68;this.marks=[];this.memory=new Map()
-    this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFShadowMap
-    this.overlay.add(new T.DirectionalLight(0xb9e3ff,1.4));this.overlay.children.at(-1).position.set(2,.2,2)
-    this.cameraFeed=new T.PerspectiveCamera(80,1,.12,150)
-    this.cameraFeed.position.set(0,8,27);this.cameraFeed.lookAt(0,.3,-6)
+    this.flash = 0;
+    this.quality = 1;
+    this.fov = 68;
+    this.marks = [];
+
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = T.PCFShadowMap;
+    this.overlay.add(new T.DirectionalLight(0xb9e3ff, 1.4));
+    this.overlay.children.at(-1).position.set(2, 0.2, 2);
+    this.cameraFeed = new T.PerspectiveCamera(
+      80,
+      innerWidth / innerHeight,
+      0.12,
+      150,
+    );
+    this.cameraFeed.position.set(0, 8, 27);
+    this.cameraFeed.lookAt(0, 0.3, -6);
     this.resize();
   }
   resize() {
@@ -60,52 +82,98 @@ export class View {
       c.updateProjectionMatrix();
     }
   }
-  configure(settings){
-    this.fov=settings.fov;this.quality=settings.quality;this.minimal=settings.minimal
-    this.limit=[1140,1728,2560][this.quality]
-    this.renderer.shadowMap.enabled=this.quality>0
-    this.resize()
+  configure(settings) {
+    for (const gun of this.guns)
+      gun.traverse((o) => {
+        if (!o.isMesh || !o.material?.color) return;
+        if (
+          !o.userData.sleeve &&
+          [0x4c5044, 0x4a5146].includes(o.material.color.getHex())
+        ) {
+          o.userData.sleeve = true;
+          o.material = o.material.clone();
+        }
+        if (o.userData.sleeve)
+          o.material.color.setHex(
+            [0x4c5044, 0xc5cfd2, 0x1e2226][settings.skin],
+          );
+      });
+    this.fov = settings.fov;
+    this.quality = settings.quality;
+    this.minimal = settings.minimal;
+    this.limit = [1140, 1728, 2560][this.quality];
+    this.renderer.shadowMap.enabled = this.quality > 0;
+    this.resize();
   }
-  resetEffects(){
-    for(const mark of this.marks)mark.removeFromParent()
-    this.marks=[]
+  resetEffects() {
+    for (const mark of this.marks) mark.removeFromParent();
+    this.marks = [];
   }
   load(mode) {
-    this.resetEffects();this.lastRound=0;this.lastYaw=null;this.inertia=0;
+    this.resetEffects();
+    this.lastRound = 0;
+    this.lastYaw = null;
+    this.inertia = 0;
     for (const o of this.flying) o.removeFromParent();
     this.scene = this.levels[mode] ??= arena(mode);
     this.flying = [];
-    this.scene.add(this.actor);
+    this.tape = new Tape();
+    this.shooter.visible = false;
+    this.scene.add(this.actor, this.shooter);
     this.zoom = this.hit = this.hurt = this.flash = 0;
   }
   effect(e, id) {
     if (e.type === "fire") {
-      if(e.id===id){
-        this.flash=.075
-        const shell=cylinder(this.scene,0xd4a255,0,0,0,.006,.038)
-        shell.position.copy(this.cam.position).add(new T.Vector3(.23,-.135,-.38).applyQuaternion(this.cam.quaternion))
-        shell.userData={v:new T.Vector3(1.7,1.33,-.65).applyQuaternion(this.cam.quaternion),life:1.4,shell:true}
-        this.flying.push(shell)
+      if (e.id === id) {
+        this.flash = 0.075;
+        const shell = cylinder(this.scene, 0xd4a255, 0, 0, 0, 0.006, 0.038);
+        shell.position
+          .copy(this.cam.position)
+          .add(
+            new T.Vector3(0.23, -0.135, -0.38).applyQuaternion(
+              this.cam.quaternion,
+            ),
+          );
+        shell.userData = {
+          v: new T.Vector3(1.7, 1.33, -0.65).applyQuaternion(
+            this.cam.quaternion,
+          ),
+          life: 1.4,
+          shell: true,
+        };
+        this.flying.push(shell);
       }
       return;
     }
-    if (!["dust","blood","shatter"].includes(e.type))return
-    const mark=part(this.scene,e.type==="blood"?0x651c13:0x241f1d,e.x,e.y,e.z,.05,.05,.05)
-    if(e.type==="blood"){
-      mark.position.y=floorY(e.x,e.z)+.058;mark.scale.set(.31,.003,.15);mark.rotation.y=Math.random()*6
+    if (!["dust", "blood", "shatter"].includes(e.type)) return;
+    const mark = part(
+      this.scene,
+      e.type === "blood" ? 0x651c13 : 0x241f1d,
+      e.x,
+      e.y,
+      e.z,
+      0.05,
+      0.05,
+      0.05,
+    );
+    if (e.type === "blood") {
+      mark.position.y = floorY(e.x, e.z) + 0.058;
+      mark.scale.set(0.31, 0.003, 0.15);
+      mark.rotation.y = Math.random() * 6;
     }
-    this.marks.push(mark);if(this.marks.length>54)this.marks.shift().removeFromParent()
+    this.marks.push(mark);
+    if (this.marks.length > 54) this.marks.shift().removeFromParent();
 
     const blood = e.type === "blood";
     if (blood) {
       if (id === e.id) this.hit = 0.3;
       else this.hurt = 0.75;
     }
-    for (let i = 0; i < (this.quality?18:7); i++) {
+    for (let i = 0; i < (this.quality ? 18 : 7); i++) {
       const size = Math.random() * 0.064 + 0.018;
       const o = part(
         this.scene,
-        blood ? 0x901204 : e.type==="shatter"?0xabe6ee:0xc2b9a0,
+        blood ? 0x901204 : e.type === "shatter" ? 0xabe6ee : 0xc2b9a0,
         e.x,
         e.y,
         e.z,
@@ -129,7 +197,14 @@ export class View {
       q = g.players[1 - id],
       w = innerWidth,
       h = innerHeight;
-    if(this.lastRound!==g.round){this.lastRound=g.round;this.resetEffects();this.inertia=0;this.lastYaw=input.yaw}
+    this.cameraFeed.aspect = w / h;
+    this.cameraFeed.updateProjectionMatrix();
+    if (this.lastRound !== g.round) {
+      this.lastRound = g.round;
+      this.resetEffects();
+      this.inertia = 0;
+      this.lastYaw = input.yaw;
+    }
     if (delta > 0.06 && this.limit > 740) {
       if (++this.slow >= 5) {
         this.slow = 0;
@@ -142,6 +217,8 @@ export class View {
       me = g.robber === id;
     const t = g.time,
       rate = 1 - Math.exp(-delta * 18);
+    this.tape.capture(g);
+    this.shooter.visible = false;
     const replay = showReplay ? playback(g) : null;
     const wpn = weapons[p.weapon],
       long = p.weapon === sniper;
@@ -155,9 +232,13 @@ export class View {
     const z = this.zoom,
       cam = this.cam;
     const a = aim({ ...p, yaw: input.yaw, pitch: input.pitch }, t);
-    this.inertia=mix(this.inertia,clamp((input.yaw-(this.lastYaw??input.yaw))*.9,-.052,.052),1-Math.exp(-delta*14))
-    this.lastYaw=input.yaw
-    cam.fov=mix(this.fov+(p.speed>4?3:0),wpn.fov,z);
+    this.inertia = mix(
+      this.inertia,
+      clamp((input.yaw - (this.lastYaw ?? input.yaw)) * 0.9, -0.052, 0.052),
+      1 - Math.exp(-delta * 14),
+    );
+    this.lastYaw = input.yaw;
+    cam.fov = mix(this.fov + (p.speed > 4 ? 3 : 0), wpn.fov, z);
     cam.updateProjectionMatrix();
     const bob = Math.min(1, p.speed / 3) * (1 - z);
     cam.position.set(p.x, eye(p) + bob * Math.sin(13 * t) * 0.013, p.z);
@@ -176,11 +257,25 @@ export class View {
       front > distance(p, q) * 0.84 &&
       q.hp > 0;
     if (replay) {
+      if (replay.intro) {
+        const frames = this.tape.sample(g, replay.elapsed / 0.59);
+        if (frames) {
+          replay.target = frames[1 - g.replay.id];
+          replay.shooter = frames[g.replay.id];
+          this.shooter.visible = true;
+          pose(
+            this.shooter,
+            replay.shooter,
+            g.time,
+            heist && g.loot && g.robber === g.replay.id,
+          );
+        }
+      }
       this.director.stage(this.scene, cam, g, replay);
       pose(
         this.actor,
         replay.target,
-        replay.elapsed,
+        replay.intro ? g.time : replay.elapsed,
         heist && g.loot && replay.target.id === g.robber,
         replay.fall,
       );
@@ -194,37 +289,72 @@ export class View {
         q.hp ? 0 : clamp((4 - g.timer) * 2.5, 0, 1),
       );
     }
-    this.scene.userData.animate?.(g,this.quality??1,id);
+    this.scene.userData.animate?.(g, this.quality ?? 1, id);
     const snow = this.scene.userData.snow;
     if (snow) snow.position.y = -((t * 1.24) % 19);
     this.flying = this.flying.filter((o) => {
       const a = o.userData;
       a.v.y -= delta * 9.81;
       o.position.addScaledVector(a.v, delta);
-      o.rotation.x+=delta*(a.shell?29:4)
-      const ground=floorY(o.position.x,o.position.z)
-      if(a.shell&&o.position.y<ground+.065&&a.v.y<0){a.v.y*=-.37;o.position.y=ground+.065}
+      o.rotation.x += delta * (a.shell ? 29 : 4);
+      const ground = floorY(o.position.x, o.position.z);
+      if (a.shell && o.position.y < ground + 0.065 && a.v.y < 0) {
+        a.v.y *= -0.37;
+        o.position.y = ground + 0.065;
+      }
       if ((a.life -= delta) > 0 && o.position.y > ground) return true;
       o.removeFromParent();
       return false;
     });
     this.renderer.clear();
-    const screen=live&&heist&&g.power&&input.camera&&distance(p,{x:13,z:0})<2.6
-    this.renderer.render(this.scene,screen?this.cameraFeed:cam)
-    if(screen){
-      const c=this.ctx;c.clearRect(0,0,w,h);c.fillStyle="#61bcb51c";c.fillRect(0,0,w,h)
-      c.fillStyle="#060c1255";for(let j=0;j<h;j+=4)c.fillRect(0,j,w,1)
-      c.fillStyle="#e1ffec";c.font="bold 16px monospace";c.textAlign="center";c.fillText("●  CAM 01     /     ATRIUM     /     RELEASE Q TO RETURN",w/2,55);return
+    const screen =
+      live &&
+      heist &&
+      g.power &&
+      input.camera &&
+      distance(p, { x: 13, z: 0 }) < 2.6;
+    this.renderer.render(this.scene, screen ? this.cameraFeed : cam);
+    if (screen) {
+      const c = this.ctx;
+      c.clearRect(0, 0, w, h);
+      c.fillStyle = "#61bcb51c";
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = "#060c1255";
+      for (let j = 0; j < h; j += 4) c.fillRect(0, j, w, 1);
+      c.fillStyle = "#e1ffec";
+      c.font = "bold 16px monospace";
+      c.textAlign = "center";
+      c.fillText(
+        "●  CAM 01     /     ATRIUM     /     RELEASE Q TO RETURN",
+        w / 2,
+        55,
+      );
+      return;
     }
     if (!replay && (!long || z < 0.88) && p.hp) {
       const gun = this.guns[p.weapon];
       this.guns.forEach((m) => (m.visible = m === gun));
-      const tilt=Math.sin(Math.PI*p.reload/(p.reloadLength||wpn.reload))
-      const proximity=cover(g.mode,cam.position,{x:Math.sin(input.yaw)*1.1,y:0,z:-Math.cos(input.yaw)*1.1},0,g)
-      const lower=Math.max(p.speed>4?.74:0,Math.max(0,1-proximity),p.using?.65:0)*(1-z)
-      const inspect=input.inspect&&!p.scope&&!p.reload&&!p.draw&&!p.using
-      this.inspect=mix(this.inspect||0,inspect?1:0,rate)
-      const show=this.inspect
+      const tilt = Math.sin(
+        (Math.PI * p.reload) / (p.reloadLength || wpn.reload),
+      );
+      const proximity = cover(
+        g.mode,
+        cam.position,
+        { x: Math.sin(input.yaw) * 1.1, y: 0, z: -Math.cos(input.yaw) * 1.1 },
+        0,
+        g,
+      );
+      const lower =
+        Math.max(
+          p.speed > 4 ? 0.74 : 0,
+          Math.max(0, 1 - proximity),
+          p.using ? 0.65 : 0,
+        ) *
+        (1 - z);
+      const inspect =
+        input.inspect && !p.scope && !p.reload && !p.draw && !p.using;
+      this.inspect = mix(this.inspect || 0, inspect ? 1 : 0, rate);
+      const show = this.inspect;
       const hide = p.draw / wpn.draw;
       const raise = [0.154, 0.078, 0.16, 0.147][p.weapon],
         side = p.weapon === 1 ? 0.152 : 0.228;
@@ -233,24 +363,36 @@ export class View {
       const sway = Math.sin(p.walk) * 0.011 * bob;
 
       gun.position.set(
-        side * (1 - z) + sway-this.inertia*(1-z)+show*.04,
+        side * (1 - z) + sway - this.inertia * (1 - z) + show * 0.04,
         -mix(rise, raise, z) +
           Math.cos(p.walk * 2) * bob * 0.009 -
-          tilt * 0.09 - lower*.09 + show*.17 -
+          tilt * 0.09 -
+          lower * 0.09 +
+          show * 0.17 -
           hide * 0.39,
-        -depth + p.kick * 1.6 - show*.24,
+        -depth + p.kick * 1.6 - show * 0.24,
       );
       gun.rotation.set(
-        0.044 * (1 - z) + p.kick * 1.15 - 0.26 * hide-lower*.59+show*.11,
-        0.125 * (1 - z) - tilt * 0.34 +show*(1.25+.21*Math.sin(t*2)),
-        -0.057 * (1 - z) - 0.75 * tilt - 0.29 * hide - p.lean * 0.048+show*.35 -lower*.4,
+        0.044 * (1 - z) +
+          p.kick * 1.15 -
+          0.26 * hide -
+          lower * 0.59 +
+          show * 0.11,
+        0.125 * (1 - z) - tilt * 0.34 + show * (1.25 + 0.21 * Math.sin(t * 2)),
+        -0.057 * (1 - z) -
+          0.75 * tilt -
+          0.29 * hide -
+          p.lean * 0.048 +
+          show * 0.35 -
+          lower * 0.4,
       );
       if (gun.userData.bolt)
         gun.userData.bolt.position.z =
           Math.max(0, 1 - Math.abs(p.cool - 0.83) * 3) * 0.11;
       if (gun.userData.slide)
         gun.userData.slide.position.z = Math.min(1, p.kick * 26) * 0.041;
-      handleWeapon(gun,p,tilt);this.renderer.clearDepth();
+      handleWeapon(gun, p, tilt);
+      this.renderer.clearDepth();
       this.renderer.render(this.overlay, this.gunCam);
     }
     const ctx = this.ctx;
@@ -299,11 +441,17 @@ export class View {
       const v = spot(q.x, eye(q), q.z);
       if (
         v.ok &&
-        cover(g.mode, cam.position, {
-          x: q.x - p.x,
-          y: eye(q) - eye(p),
-          z: q.z - p.z,
-        },0,g) === Infinity
+        cover(
+          g.mode,
+          cam.position,
+          {
+            x: q.x - p.x,
+            y: eye(q) - eye(p),
+            z: q.z - p.z,
+          },
+          0,
+          g,
+        ) === Infinity
       ) {
         const r = (9 + z * 6) * (1 + 0.18 * Math.sin(t * 10));
         const light = ctx.createRadialGradient(v.x, v.y, 0, v.x, v.y, r);
@@ -314,10 +462,14 @@ export class View {
         line(v.x - r, v.y, v.x + r, v.y, "#fff6");
       }
     }
-    if(this.hurt>0){
-      const bearing=Math.atan2(q.x-p.x,p.z-q.z)-input.yaw-Math.PI/2
-      ctx.beginPath();ctx.arc(cx,cy,h*.22,bearing-.33,bearing+.33)
-      ctx.strokeStyle="rgba(255,64,32,"+this.hurt+")";ctx.lineWidth=6;ctx.stroke()
+    if (this.hurt > 0) {
+      const bearing =
+        Math.atan2(q.x - p.x, p.z - q.z) - input.yaw - Math.PI / 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, h * 0.22, bearing - 0.33, bearing + 0.33);
+      ctx.strokeStyle = "rgba(255,64,32," + this.hurt + ")";
+      ctx.lineWidth = 6;
+      ctx.stroke();
     }
     ctx.save();
     ctx.translate(cx, cy);
@@ -359,7 +511,7 @@ export class View {
       ctx.shadowBlur = 6;
       ctx.shadowColor = "red";
       ctx.fill();
-    } else if (live&&!this.minimal) {
+    } else if (live && !this.minimal) {
       for (let i = 0; i < 4; i++) {
         line(0, 6, 0, 13, "#0008", 3);
         line(0, 6, 0, 13, cream, 1.4);
@@ -412,10 +564,18 @@ export class View {
       : "Eliminate the other sniper";
     text(role, 32, 43, 14, hot, "left");
     text(goal, 32, 65, 15, cream, "left", "Arial");
-    if(this.ping!=null)text(this.rival+"   /   "+(this.ping?this.ping+" ms":"…"),32,86,12,this.ping>160?hot:ice,"left")
+    if (this.ping != null)
+      text(
+        this.rival + "   /   " + (this.ping ? this.ping + " ms" : "…"),
+        32,
+        86,
+        12,
+        this.ping > 160 ? hot : ice,
+        "left",
+      );
     if (heist && live) {
       const obj = g.loot ? g.escape : vault,
-        v = spot(obj.x, floorY(obj.x,obj.z)+1.45, obj.z),
+        v = spot(obj.x, floorY(obj.x, obj.z) + 1.45, obj.z),
         dist = distance(obj, p);
       if (!scoped && dist > 2.65) {
         const l = clamp(v.x, 70, w - 70),
@@ -472,12 +632,27 @@ export class View {
     );
     rect(32, h - 24, 140, 4, "#ffffff44");
     rect(32, h - 24, p.stamina * 1.4, 4, p.winded ? hot : ice);
-    if(live&&heist){
-      const gate=doors.findIndex(d=>Math.abs(d.x-p.x)<2.45&&Math.abs(d.z-p.z)<2.1)
-      if(gate>=0)text("E   /   "+(g.open[gate]?"CLOSE":"OPEN")+" SHUTTER",cx,cy+102,14)
-      if(distance(p,{x:13,z:0})<2.55)text("E   /   "+(g.power?"BLACKOUT      HOLD Q   /   CAMERA":"RESTORE POWER"),cx,cy+102,14)
+    if (live && heist) {
+      const gate = doors.findIndex(
+        (d) => Math.abs(d.x - p.x) < 2.45 && Math.abs(d.z - p.z) < 2.1,
+      );
+      if (gate >= 0)
+        text(
+          "E   /   " + (g.open[gate] ? "CLOSE" : "OPEN") + " SHUTTER",
+          cx,
+          cy + 102,
+          14,
+        );
+      if (distance(p, { x: 13, z: 0 }) < 2.55)
+        text(
+          "E   /   " +
+            (g.power ? "BLACKOUT      HOLD Q   /   CAMERA" : "RESTORE POWER"),
+          cx,
+          cy + 102,
+          14,
+        );
     }
-    if(this.minimal&&live)return
+    if (this.minimal && live) return;
     if (heist) {
       const width = Math.min(114, (w - 64) / 4);
       for (const [j, def] of weapons.entries()) {
@@ -535,7 +710,11 @@ export class View {
       rect(
         cx - 72,
         h - 24,
-        144 * (1 - (p.draw ? p.draw / wpn.draw : p.reload / (p.reloadLength||wpn.reload))),
+        144 *
+          (1 -
+            (p.draw
+              ? p.draw / wpn.draw
+              : p.reload / (p.reloadLength || wpn.reload))),
         3,
         hot,
       );

@@ -23,7 +23,11 @@ const server = Bun.serve({
       return new Response(index, {
         headers: { "Content-Type": "text/html;charset=utf-8" },
       });
-    if (!["game.js", "style.css", "cover.webp", "field.mp3"].includes(file))
+    if (
+      !["game.js", "style.css", "cover.webp", "field.mp3", "zero.mp3"].includes(
+        file,
+      )
+    )
       return new Response("Not found", { status: 404 });
     return new Response(Bun.file("docs/" + file));
   },
