@@ -11,7 +11,14 @@ const html = await Bun.file("index.html").text();
 const css = await Bun.file("style.css").text();
 const lic = await Bun.file("node_modules/three/LICENSE").text();
 await mkdir("docs", { recursive: true });
-await writeFile("docs/index.html", html);
+// Invalidate browser caches when publishing a new script or stylesheet.
+const page = html
+  .replace('src="game.js"', 'src="game.js?v=' + Bun.hash(js).toString(16) + '"')
+  .replace(
+    'href="style.css"',
+    'href="style.css?v=' + Bun.hash(css).toString(16) + '"',
+  );
+await writeFile("docs/index.html", page);
 await writeFile("docs/style.css", css);
 await writeFile("docs/game.js", "/* Three.js\n" + lic + "*/\n" + js);
 for (const f of ["field.mp3", "cover.webp"])
