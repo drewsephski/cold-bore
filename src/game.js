@@ -1,4 +1,11 @@
 import {
+  weapons as kit,
+  sniper,
+  initial,
+  equip,
+  validSlot,
+} from "./arsenal.js";
+import {
   maps,
   blocked,
   cover,
@@ -22,13 +29,33 @@ export function clean(i = {}) {
     x: clamp(axis("x"), -1, 1),
     z: clamp(axis("z"), -1, 1),
   };
-  for (const k of ["scope", "fire", "run", "low", "reload", "use", "focus"])
+  for (const k of [
+    "scope",
+    "held",
+    "fire",
+    "run",
+    "low",
+    "reload",
+    "use",
+    "focus",
+  ])
     out[k] = !!i?.[k];
+  if (validSlot(i?.slot)) out.slot = i.slot;
   return out;
 }
-export function newGame(mode = "duel", robber = 0) {
+export function newGame(mode = "duel", robber = 0, loadout = [sniper, sniper]) {
   const g = {
     mode,
+    loadout: loadout.map((slot) =>
+      mode === "heist" && validSlot(slot) ? slot : sniper,
+    ),
+    stats: [0, 1].map(() => ({
+      shots: 0,
+      hits: 0,
+      headshots: 0,
+      extractions: 0,
+      damage: 0,
+    })),
     robber,
     round: 1,
     scores: [0, 0],
@@ -54,8 +81,7 @@ function spawn(g) {
       scope: 0,
       stamina: 100,
       hp: 100,
-      ammo: 5,
-      spare: 20,
+      ...initial(g.loadout[id]),
       cool: 0,
       reload: 0,
       speed: 0,
@@ -65,6 +91,7 @@ function spawn(g) {
     };
   });
   Object.assign(g, {
+    replay: null,
     loot: false,
     progress: 0,
     bullets: [],
@@ -97,7 +124,7 @@ export function move(p, i, mode, carrying, delta) {
   );
   if (!p.stamina) p.winded = true;
   if (p.stamina > 23) p.winded = false;
-  p.scope = i.scope && !p.reload ? p.scope + delta : 0;
+  p.scope = i.scope && !p.reload && !p.draw ? p.scope + delta : 0;
   const speed =
     (sprint ? 6.1 : p.low ? 1.55 : i.scope ? 1.3 : 3.25) * (carrying ? 0.8 : 1);
   const f = (speed * delta) / Math.max(1, Math.hypot(i.x, i.z)),
@@ -110,47 +137,59 @@ export function move(p, i, mode, carrying, delta) {
   if (!blocked(maps[mode].boxes, x, p.z)) p.x = x;
   if (!blocked(maps[mode].boxes, p.x, z)) p.z = z;
   p.speed = distance(p, old) / delta;
+  p.walk += distance(p, old) * (p.low ? 6 : 4.4);
+  p.lean += (i.x - p.lean) * Math.min(1, delta * 10);
 }
-function weapons(g, p, i) {
-  p.kick *= Math.exp(-dt * 7);
+function shoot(g, p, i) {
+  if (g.mode === "heist") equip(p, i.slot);
+  const w = kit[p.weapon];
+  p.kick *= Math.exp(-dt * (p.weapon === sniper ? 7 : 14));
   p.cool = Math.max(0, p.cool - dt);
+  if (p.draw > 0) {
+    p.draw = Math.max(0, p.draw - dt);
+    return;
+  }
   if (p.reload > 0) {
     p.reload = Math.max(0, p.reload - dt);
     if (!p.reload) {
-      const n = Math.min(p.spare, 5 - p.ammo);
+      const n = Math.min(p.spare, w.capacity - p.ammo);
       p.ammo += n;
       p.spare -= n;
     }
     return;
   }
-  if (p.cool) return;
-  if (i.reload && p.ammo < 5 && p.spare) {
-    p.reload = 2.65;
+  if (p.cool > 1e-6) return;
+  if (i.reload && p.ammo < w.capacity && p.spare) {
+    p.reload = w.reload;
     p.scope = 0;
-    g.events.push({ type: "reload", id: p.id });
+    g.events.push({ type: "reload", id: p.id, slot: p.weapon });
     return;
   }
-  if (!i.fire || !p.ammo) return;
+  if (!(i.fire || (w.auto && i.held)) || !p.ammo) return;
   const a = aim(p, g.time);
-  const spread = p.scope > 0.24 ? 0.00016 : 0.021;
+  const spread = p.scope >= w.ads ? w.spread : w.hip;
   const yaw = a.yaw + (Math.random() - 0.5) * spread,
     pitch = a.pitch + (Math.random() - 0.5) * spread;
-  const v = velocity * Math.cos(pitch);
+  const v = w.velocity * Math.cos(pitch);
+  const foe = g.players[1 - p.id];
+  const origin = { x: p.x, y: eye(p), z: p.z };
   const shot = {
+    ...origin,
+    origin,
     id: p.id,
-    x: p.x,
-    y: eye(p),
-    z: p.z,
+    slot: p.weapon,
     vx: Math.sin(yaw) * v,
-    vy: Math.sin(pitch) * velocity,
+    vy: Math.sin(pitch) * w.velocity,
     vz: -Math.cos(yaw) * v,
     life: 0,
+    from: { x: foe.x, z: foe.z, yaw: foe.yaw, walk: foe.walk, low: foe.low },
   };
   g.bullets.push(shot);
-  g.events.push({ type: "fire", ...shot });
+  g.events.push({ type: "fire", id: p.id, slot: p.weapon, ...origin });
+  g.stats[p.id].shots++;
   p.ammo--;
-  p.cool = 1.55;
-  p.kick = 0.045;
+  p.cool = w.interval;
+  p.kick = Math.min(0.1, p.kick + w.recoil);
 }
 function end(g, winner, reason) {
   g.phase = "result";
@@ -195,9 +234,27 @@ function advance(g, b) {
     id: b.id,
   });
   if (zone) {
-    target.hp = Math.max(0, target.hp - (zone === "Leg" ? 65 : 100));
+    const points =
+      kit[b.slot].damage[zone === "Headshot" ? 0 : zone === "Chest" ? 1 : 2];
+    const stat = g.stats[b.id];
+    stat.hits++;
+    stat.damage += Math.min(points, target.hp);
+    target.hitAt = g.time;
+    target.hp = Math.max(0, target.hp - points);
     if (!target.hp) {
-      const meters = Math.round(distance(target, g.players[b.id]));
+      if (zone === "Headshot") stat.headshots++;
+      const flight = b.life - dt * (1 - f);
+      const meters = Math.round(distance(b, b.origin));
+      g.replay = {
+        id: b.id,
+        slot: b.slot,
+        origin: b.origin,
+        from: b.from,
+        impact: { x: b.x, y: b.y, z: b.z },
+        flight,
+        meters,
+        zone,
+      };
       end(g, b.id, zone + "  /  " + meters + " m");
     }
   }
@@ -207,6 +264,11 @@ export function step(g, inputs) {
   if (g.phase === "over") return;
   g.time += dt;
   g.timer -= dt;
+  if (g.phase === "ready" && g.mode === "heist")
+    for (const p of g.players) {
+      equip(p, inputs[p.id]?.slot);
+      p.draw = 0;
+    }
   if (g.phase !== "live") {
     if (g.timer <= 0) {
       if (g.phase === "ready") {
@@ -225,7 +287,7 @@ export function step(g, inputs) {
   for (const p of g.players) {
     const i = inputs[p.id];
     move(p, i, g.mode, g.loot && p.id === g.robber, dt);
-    weapons(g, p, i);
+    shoot(g, p, i);
   }
   g.bullets = g.bullets.filter((b) => g.phase === "live" && advance(g, b));
   if (g.phase !== "live") return;
@@ -235,8 +297,10 @@ export function step(g, inputs) {
     if (distance(p, target) < 2.65 && inputs[p.id].use && p.speed < 0.3) {
       g.progress += dt / (g.loot ? 1.5 : 4);
       if (g.progress >= 1) {
-        if (g.loot) end(g, g.robber, "Cash extracted");
-        else {
+        if (g.loot) {
+          g.stats[g.robber].extractions++;
+          end(g, g.robber, "Cash extracted");
+        } else {
           g.progress = 0;
           g.loot = true;
           g.events.push({ type: "alarm" });

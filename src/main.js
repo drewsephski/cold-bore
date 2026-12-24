@@ -1,3 +1,15 @@
+import { weapons, buttons, press, validSlot, sniper } from "./arsenal.js";
+import { chooser, choose } from "./loadout.js";
+let again = false,
+  peerAgain = false,
+  lastContact = 0,
+  stalled = false;
+let chosen = 0,
+  otherWeapon = 0,
+  toggle = true,
+  replays = true,
+  skip = false,
+  active = 0;
 import { dt, clamp, clean, newGame, step } from "./game.js";
 import { View } from "./view.js";
 import { bot } from "./bot.js";
@@ -37,20 +49,39 @@ let ctx,
   lastStep = 0,
   onlineTimeout = 0;
 try {
-  ({ mute, sense, volume, wins, losses } = {
+  ({ mute, sense, volume, wins, losses, chosen, toggle, replays } = {
     mute,
     sense,
     volume,
     wins,
     losses,
+    chosen,
+    toggle,
+    replays,
     ...JSON.parse(localStorage.getItem("cb1") || "{}"),
   });
 } catch {}
+if (!validSlot(chosen)) chosen = 0;
+function pick() {
+  choose(chosen, (n) => {
+    chosen = n;
+    save();
+  });
+}
 function save() {
   try {
     localStorage.setItem(
       "cb1",
-      JSON.stringify({ mute, sense, volume, wins, losses }),
+      JSON.stringify({
+        mute,
+        sense,
+        volume,
+        wins,
+        losses,
+        chosen,
+        toggle,
+        replays,
+      }),
     );
   } catch {}
 }
@@ -84,12 +115,18 @@ function effects(events) {
   for (const e of events) {
     view.effect(e, id);
     if (e.type === "fire") {
-      play(0.175, 2.8, e.id === id ? 1 : 0.55, e.id === id ? 1 : 0.87);
-      if (e.id === id) play(4.21, 0.61, 1.3, 1, 0.63);
+      const w = weapons[e.slot];
+      play(
+        0.175,
+        e.slot === sniper ? 2.8 : 0.64,
+        (e.id === id ? 1 : 0.55) * (w.auto ? 0.55 : 0.83),
+        w.rate * (e.id === id ? 1 : 0.87),
+      );
+      if (e.id === id && e.slot === sniper) play(4.21, 0.61, 1.3, 1, 0.63);
     }
     if (e.type === "reload" && e.id === id) {
       play(4.15, 0.75, 1.4, 0.84);
-      play(4.15, 0.7, 1.4, 0.93, 1.86);
+      play(4.15, 0.7, 1.4, 0.93, weapons[e.slot].reload * 0.73);
     }
     if (e.type === "alarm") notice("Vault breached   /   Cash in transit");
   }
@@ -100,6 +137,8 @@ function notice(s) {
   noticeTimer = setTimeout(() => ($("notice").textContent = ""), 3400);
 }
 function menu(title, body, back = home, tag = "Cold Bore") {
+  $("settingsBtn").disabled = !!(finished || (channel && !game));
+  $("help").disabled = !!(channel && !game);
   ui.hidden = false;
   ui.classList.toggle("ingame", !!game);
   $("home").hidden = true;
@@ -124,6 +163,7 @@ function home() {
   id = 0;
   document.exitPointerLock?.();
   ui.hidden = false;
+  $("settingsBtn").disabled = $("help").disabled = false;
   ui.className = "";
   panel.hidden = true;
   $("home").hidden = false;
@@ -156,7 +196,7 @@ function configure(which) {
     h ? "Bank heist" : "Sniper duel",
     "<p>" +
       (h
-        ? "Hold E at the vault, then at the exit. The hunter wins on timeout. A kill ends the round for either side. Swap roles after each round."
+        ? "Rob the vault and extract with E, or stop the robber. Eliminations win the round. Switch weapons with 1–4."
         : "Find the glint on the opposite roof. Stay scoped to line up a shot, but your lens can give you away. First to three wins.") +
       "</p>" +
       (h ? select("role", "Open as", ["Robber", "Hunter"], role) : "") +
@@ -166,10 +206,12 @@ function configure(which) {
         ["Recruit", "Veteran", "Elite"],
         level,
       ) +
+      (h ? chooser() : "") +
       action("Start match →"),
     home,
     h ? "Meridian Bank   /   vs bot" : "Northline    /    vs bot",
   );
+  if (h) pick();
   if (h) $("role").onchange = (e) => (role = e.target.selectedIndex);
   $("difficulty").onchange = (e) => (level = e.target.selectedIndex);
   $("go").onclick = () => {
@@ -230,6 +272,7 @@ function room(code) {
   if (!prepare()) return;
   id = code ? 1 : 0;
   hostReady = guestReady = false;
+  $("settingsBtn").disabled = $("help").disabled = true;
   menu("Connecting", "<p>Contacting the room service…</p>");
   channel = connect(
     code,
@@ -290,13 +333,16 @@ function lobby() {
           ". Roles switch each round."
         : "Northline rooftop duel. First to three wins.") +
       "</p>" +
+      (mode === "heist" ? chooser() : "") +
       action("Ready up"),
   );
+  pick();
   $("go").onclick = () => {
     lock();
+    if ($("loadout")) $("loadout").disabled = true;
     $("go").disabled = true;
     $("go").textContent = "Waiting for opponent";
-    if (id) channel.send({ type: "ready" });
+    if (id) channel.send({ type: "ready", slot: chosen });
     else {
       hostReady = true;
       tryStart();
@@ -305,25 +351,45 @@ function lobby() {
 }
 function tryStart() {
   if (hostReady && guestReady) {
-    channel.send({ type: "begin" });
+    channel.send({ type: "begin", slot: chosen });
     begin();
   }
 }
 function message(m) {
+  lastContact = performance.now();
+  if (m.type === "rematch" && game?.phase === "over") {
+    peerAgain = true;
+    restart();
+    return;
+  }
   if (id === 1) {
     if (m.type === "setup" && !game) {
       mode = m.mode === "heist" ? "heist" : "duel";
       role = m.role === 1 ? 1 : 0;
       lobby();
     }
-    if (m.type === "begin" && !game) begin();
+    if (m.type === "begin" && !game) {
+      otherWeapon = validSlot(m.slot) ? m.slot : 0;
+      begin();
+    }
     if (
       m.type === "state" &&
       game &&
       !finished &&
       Array.isArray(m.g?.players) &&
       m.g.players.length === 2 &&
-      m.g.mode === mode
+      m.g.mode === mode &&
+      m.g.players.every((p) => validSlot(p?.weapon)) &&
+      Array.isArray(m.g.scores) &&
+      m.g.scores.length === 2 &&
+      m.g.scores.every(Number.isInteger) &&
+      Array.isArray(m.g.stats) &&
+      m.g.stats.length === 2 &&
+      Array.isArray(m.g.events) &&
+      m.g.events.every(
+        (e) => !["fire", "reload"].includes(e.type) || validSlot(e.slot),
+      ) &&
+      (!m.g.replay || validSlot(m.g.replay.slot))
     ) {
       game = m.g;
       sync();
@@ -332,10 +398,11 @@ function message(m) {
     }
   } else {
     if (m.type === "ready" && !game) {
+      otherWeapon = validSlot(m.slot) ? m.slot : 0;
       guestReady = true;
       tryStart();
     }
-    if (m.type === "input" && game) {
+    if (m.type === "input" && game && m.round === game.round) {
       const next = clean(m.input);
       next.fire ||= opponent.fire;
       opponent = next;
@@ -360,6 +427,10 @@ function prepare() {
 function sync() {
   if (lastRound === game.round) return;
   lastRound = game.round;
+  skip = false;
+  if (ai && game.mode === "heist")
+    game.loadout[1] = [0, 3, 1, 2][(game.round - 1) % 4];
+
   keys = {};
   input = clean(game.players[id]);
   input.z = 0;
@@ -368,7 +439,11 @@ function sync() {
 }
 function begin() {
   view.load(mode);
-  game = newGame(mode, role);
+  lastContact = performance.now();
+  stalled = again = peerAgain = false;
+  active = mode === "heist" ? chosen : sniper;
+  const slots = [chosen, channel ? otherWeapon : 0];
+  game = newGame(mode, role, id ? slots.reverse() : slots);
   ai = channel ? null : bot(level);
   lastRound = 0;
   finished = false;
@@ -378,7 +453,6 @@ function begin() {
   lastStep = 0;
   sync();
   ui.hidden = true;
-  if (channel && !document.pointerLockElement && !freeMouse) pause();
 }
 function useFreeMouse() {
   if (freeMouse) return;
@@ -420,6 +494,11 @@ function pause() {
   $("guide").onclick = help;
   $("quit").onclick = home;
 }
+function restart() {
+  if (!again || !peerAgain) return;
+  role = 1 - role;
+  begin();
+}
 function finish() {
   finished = true;
   document.exitPointerLock?.();
@@ -427,6 +506,26 @@ function finish() {
   if (won) wins++;
   else losses++;
   save();
+  const stats = game.stats[id];
+  const accuracy = stats.shots
+    ? Math.round((100 * stats.hits) / stats.shots)
+    : 0;
+  const recap = [
+    ["Accuracy", accuracy + "%"],
+    ["Shots landed", stats.hits + " / " + stats.shots],
+    ["Headshots", stats.headshots],
+    ["Damage", stats.damage],
+    ...(game.mode === "heist" ? [["Extractions", stats.extractions]] : []),
+  ]
+    .map(
+      ([k, v]) =>
+        '<div class="row">' +
+        k +
+        "<kbd>" +
+        String(v).replace(/[^0-9% /]/g, "") +
+        "</kbd></div>",
+    )
+    .join("");
   menu(
     won ? "Victory" : "Defeat",
     "<p>Final score &nbsp; " +
@@ -434,24 +533,36 @@ function finish() {
       " – " +
       game.scores[1 - id] +
       "</p>" +
-      (!channel ? action("Play again") : "") +
+      recap +
+      action(channel ? "Request rematch" : "Play again") +
       action("Main menu", "quit", "alt"),
     null,
     "Match complete",
   );
-  if (!channel)
-    $("go").onclick = () => {
+  $("go").onclick = () => {
+    lock();
+    if (!channel) {
       begin();
-      lock();
-    };
+      return;
+    }
+    again = true;
+    channel.send({ type: "rematch" });
+    $("go").disabled = true;
+    $("go").textContent = "Waiting for rematch";
+    restart();
+  };
   $("quit").onclick = home;
 }
 function help() {
+  if (channel && !game) return;
   menu(
     "Controls",
     [
       ["Move / Look", "WASD / Mouse"],
-      ["Scope / Fire", "Hold RMB / LMB"],
+      ["Aim", (toggle ? "Tap" : "Hold") + " Space / Hold RMB"],
+      ["Fire", "F / Left click"],
+      ["Heist weapons", "1  2  3  4"],
+      ["Skip shot replay", "Enter"],
       ["Sprint / Steady scope", "Hold Shift"],
       ["Crouch", "Hold C"],
       ["Reload", "R"],
@@ -460,20 +571,32 @@ function help() {
     ]
       .map(([a, b]) => '<div class="row">' + a + "<kbd>" + b + "</kbd></div>")
       .join("") +
-      "<p>At 160 m a round takes about 0.2 s and drops 20 cm. Lead moving targets. Head and chest hits are lethal.</p>",
+      "<p>At 160 m a round takes about 0.2 s and drops 20 cm. Lead moving targets. An M-24 hit to the head or chest is lethal.</p>",
     game ? pause : home,
   );
 }
 function settings() {
+  if (finished || (channel && !game)) return;
   menu(
     "Settings",
     '<label>Mouse speed <input id="sensitivity" type="range" min=".15" max="3" step=".05" value="' +
       sense +
       '"></label><label>Volume<input id="volume" type="range" min="0" max="1" step=".05" value="' +
       volume +
-      '"></label>',
+      '"></label>' +
+      select("aimMode", "Space to aim", ["Toggle", "Hold"], toggle ? 0 : 1) +
+      select("replays", "Shot replays", ["On", "Off"], replays ? 0 : 1),
     game ? pause : home,
   );
+  $("aimMode").onchange = (e) => {
+    toggle = e.target.selectedIndex === 0;
+    keys.aimLatch = false;
+    save();
+  };
+  $("replays").onchange = (e) => {
+    replays = e.target.selectedIndex === 0;
+    save();
+  };
   $("sensitivity").oninput = (e) => {
     sense = +e.target.value;
     save();
@@ -517,19 +640,43 @@ document.onpointerlockchange = () => {
   else if (game && !finished && !freeMouse) pause();
 };
 window.onblur = () => {
-  if (game && !paused) {
+  if (game && !paused && !finished) {
     document.exitPointerLock?.();
     pause();
   }
 };
 document.onkeydown = (e) => {
   if (e.code === "Escape") {
-    if (game && !paused) {
+    if (game && !paused && !finished) {
       document.exitPointerLock?.();
       pause();
     } else if (!ui.hidden && !panel.hidden && $("back")) $("back").click();
   }
-  if (game && !paused) keys[e.code] = true;
+  const slot = /^(Digit|Numpad)[1-4]$/.test(e.code)
+    ? Number(e.code.at(-1)) - 1
+    : -1;
+  if (
+    !game &&
+    !panel.hidden &&
+    $("loadout") &&
+    !$("loadout").disabled &&
+    slot >= 0
+  ) {
+    $("loadout").querySelectorAll("button")[slot].click();
+    return;
+  }
+  if (game && !paused && !finished) {
+    if (!e.metaKey && !e.ctrlKey && !e.altKey && e.code !== "Tab")
+      e.preventDefault();
+    if (e.code === "Enter" && game.phase === "result") skip = true;
+    if (e.repeat) return;
+    if (slot >= 0 && game.mode === "heist") {
+      active = slot;
+      keys.aimLatch = false;
+    }
+    if (e.code === "KeyF") input.fire = true;
+    press(keys, e.code, toggle);
+  }
 };
 document.onkeyup = (e) => (keys[e.code] = false);
 document.onmousemove = (e) => {
@@ -540,7 +687,8 @@ document.onmousemove = (e) => {
     (!freeMouse && !document.pointerLockElement)
   )
     return;
-  const scale = 0.002 * sense * (input.scope ? 0.145 : 1);
+  const scale =
+    0.002 * sense * (input.scope ? weapons[game.players[id].weapon].scale : 1);
   input.yaw += e.movementX * scale;
   input.pitch = clamp(input.pitch - e.movementY * scale, -1.47, 1.47);
 };
@@ -550,14 +698,16 @@ canvas.onmousedown = (e) => {
     lock();
     return;
   }
-  if (e.button === 2) input.scope = true;
+  keys["Mouse" + e.button] = true;
   if (e.button === 0) input.fire = true;
 };
 document.onmouseup = (e) => {
-  if (e.button === 2) input.scope = false;
+  keys["Mouse" + e.button] = false;
 };
 function controls() {
   const key = (s) => Number(!!keys["Key" + s]);
+  Object.assign(input, buttons(keys, toggle));
+  input.slot = active;
   input.z = key("W") - key("S");
   input.x = key("D") - key("A");
   input.run = input.focus = !!(keys.ShiftLeft || keys.ShiftRight);
@@ -571,7 +721,7 @@ function frame(now) {
   previous = now;
   if (!game || finished || (paused && !channel)) return;
   controls();
-  if (freeMouse && !paused) {
+  if (!paused) {
     const amount = delta * (input.scope ? 0.27 : 1.9);
     input.yaw +=
       amount * ((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0));
@@ -582,12 +732,35 @@ function frame(now) {
       1.47,
     );
   }
+  if (channel && now - lastContact > 2500) {
+    if (!stalled) {
+      notice("Waiting for opponent…");
+      stalled = true;
+    }
+    if (now - lastContact > 15000) {
+      home();
+      notice("Connection lost. Return to Private match to reconnect.");
+      return;
+    }
+    // Keep both clients responsive while waiting for the other tab to resume.
+    if (now - lastSent > 500) {
+      channel.send({ type: "heartbeat" });
+      lastSent = now;
+    }
+    return;
+  }
+  if (stalled) {
+    stalled = false;
+    notice("Opponent connected");
+  }
   if (id === 0) {
     acc += delta;
     while (acc >= dt) {
       if (channel && now > onlineTimeout)
         opponent = clean({ yaw: opponent.yaw, pitch: opponent.pitch });
-      step(game, [input, ai ? ai(game) : opponent]);
+      const second = ai ? ai(game) : opponent;
+      if (ai && game.mode === "heist") second.slot = game.loadout[1];
+      step(game, [input, second]);
       acc -= dt;
       input.fire = opponent.fire = false;
       sync();
@@ -602,7 +775,7 @@ function frame(now) {
     effects(game.events);
     game.events = [];
   } else if (now - lastSent > 28 || input.fire) {
-    channel.send({ type: "input", input });
+    channel.send({ type: "input", input, round: game.round });
     lastSent = now;
     input.fire = false;
   }
@@ -611,7 +784,7 @@ function frame(now) {
     play(5.2, 0.42, 0.43, 0.84 + Math.random() * 0.25);
     lastStep = game.time + (p.speed > 4 ? 0.29 : 0.5);
   }
-  view.draw(game, id, input, delta);
+  view.draw(game, id, input, delta, replays && !skip);
   if (game.phase === "over") finish();
 }
 soundIcon();

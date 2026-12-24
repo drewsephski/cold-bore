@@ -395,3 +395,115 @@ main.ingame header {
     max-height: 76vh;
   }
 }
+#loadout {
+  border: none;
+  border-top: var(--rule);
+  padding: 12px 0 5px;
+  margin: 8px 0;
+}
+#loadout legend {
+  padding: 0 12px 0 0;
+  font: bold 11px var(--mono);
+  letter-spacing: 1.7px;
+  text-transform: uppercase;
+  color: #bfcaca;
+}
+#loadout div {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+#loadout button {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  align-items: center;
+  padding: 8px 12px 5px;
+  gap: 4px 8px;
+  background: #1a2528;
+  border: 1px solid #cadae32e;
+}
+#loadout button:is(:hover, :focus-visible) {
+  border-color: var(--hot);
+}
+#loadout button[aria-pressed="true"] {
+  background: linear-gradient(125deg, #66351f, #2b211d);
+  border-color: var(--hot);
+  color: #fff;
+}
+#loadout svg {
+  display: block;
+  width: 100%;
+  height: 33px;
+  grid-column: span 2;
+  fill: currentColor;
+  stroke: none;
+  color: #bcc9ca;
+}
+#loadout b {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 19px;
+  font: 600 11px var(--mono);
+  background: #0005;
+}
+#loadout span {
+  font-size: 14px;
+  font-weight: 700;
+}
+#loadout button[aria-pressed="true"] :is(b, svg) {
+  color: #ff925d;
+}
+#loadout small {
+  font: 12px var(--mono);
+  margin: 10px 0 0;
+  min-height: 15px;
+}
+#panel:has(#loadout) {
+  width: min(470px, 89vw);
+  max-height: 78vh;
+  padding: clamp(18px, 3vh, 34px);
+}
+#panel:has(#loadout) p {
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+#panel:has(#loadout) label {
+  padding: 7px 0;
+}
+#panel:has(#loadout) h2 {
+  font-size: clamp(24px, 4vh, 36px);
+}
+#panel:has(#loadout) .back {
+  margin-top: 4px;
+}
+#panel {
+  scrollbar-width: thin;
+  scrollbar-color: #677173 #0d1618;
+}
+#panel:has(#loadout) .act {
+  margin: 8px 0;
+}
+#panel button:focus-visible {
+  outline: 2px solid #ffe4cf;
+  outline-offset: 1px;
+}
+@media (max-height: 780px) and (min-width: 780px) {
+  #panel:has(#loadout) {
+    width: 530px;
+    padding: 18px 22px;
+  }
+  #loadout div {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  #loadout button {
+    padding: 6px;
+  }
+  #loadout svg {
+    height: 25px;
+  }
+  #panel:has(#loadout) label {
+    padding: 4px 0;
+  }
+}

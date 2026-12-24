@@ -1,3 +1,4 @@
+import { detail } from "./detail.js";
 import * as T from "three";
 import { maps } from "./maps.js";
 import { part, cylinder } from "./models.js";
@@ -90,6 +91,9 @@ export function arena(mode) {
  void main(){
  vec3 ray=normalize(dir);float s=max(0.,dot(ray,normalize(vec3(.39,.19,-1.))));
  vec3 color=mix(vec3(.75,.83,.82),vec3(.112,.24,.34),smoothstep(-.05,.62,ray.y));
+ vec2 uv=ray.xz/(.12+max(0.,ray.y));
+ float vapor=sin(uv.x*3.+cos(uv.y*2.))*.5+sin(uv.y*6.+sin(uv.x*4.))*.25+sin(uv.y*12.+uv.x*2.)*.125;
+ color+=.11*vapor*smoothstep(0.,.24,ray.y);
  color+=vec3(.65,.38,.16)*pow(s,18.)+vec3(1.,.85,.58)*pow(s,950.);
  gl_FragColor=vec4(color,1.);
  #include <colorspace_fragment>
@@ -97,7 +101,7 @@ export function arena(mode) {
       }),
     );
     scene.add(sky);
-    for (let j = 0; j < 120; j++) {
+    for (let j = 0; j < 94; j++) {
       const a = rand() * Math.PI * 2,
         r = 125 + rand() * 200;
       const x = Math.cos(a) * r,
@@ -113,11 +117,20 @@ export function arena(mode) {
       }
       for (let k = 1; k <= 14; k++) {
         box(x, top - 3.35 * k, z, w + 0.06, 1.75, 18.09, 0x293d47);
-        if (k % 4 === 2)
-          box(x + w * 0.2, top - 3.35 * k, z, 2.5, 1.65, 18.16, 0xffcb84, true);
+        if (rand() < 0.45)
+          box(
+            x + w * (rand() - 0.5) * 0.78,
+            top - 3.35 * k,
+            z,
+            2.5,
+            1.65,
+            18.16,
+            0xffcb84,
+            true,
+          );
       }
-      for (let k = -2; k <= 2; k++)
-        box(x + k * w * 0.19, top - 24, z, 0.45, 48, 18.21, tint);
+      for (let k = -5; k <= 5; k++)
+        box(x + k * w * 0.088, top - 24, z, 0.45, 48, 18.21, tint);
     }
     for (const s of [-1, 1]) {
       roof(0, s * 77.5, 52, 28);
@@ -181,7 +194,7 @@ export function arena(mode) {
           1.975,
           0.02,
           1.975,
-          (j + k) % 2 ? 0x998f7b : 0xc7c1b0,
+          (j + k) % 2 ? 0xb4aa95 : 0xe6ddc5,
         );
     box(0, 0.014, 0, 4, 0.01, 56, 0x74382c);
     for (const s of [-1, 1]) {
@@ -227,8 +240,6 @@ export function arena(mode) {
         0.105,
         0.22,
       );
-      if (j % 2 === 0)
-        part(scene, brass, 0, 2.86, -27.5, 0.11, 2.47, 0.12).rotation.z = a;
     }
   }
   for (const { x, z, w, d, h: y, kind } of maps[mode].boxes) {
@@ -316,6 +327,7 @@ export function arena(mode) {
       for (let k = -24; k <= 24; k += 4)
         box(k, y / 2, z, 0.04, y, d + 0.03, metal);
   }
+  detail(scene, h, box, lamp, label, rand);
   for (const [list, mat] of [
     [blocks, new T.MeshLambertMaterial({ map: surface(rand) })],
     [lit, new T.MeshBasicMaterial()],

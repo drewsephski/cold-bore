@@ -16,12 +16,13 @@ export function connect(invite, ready, open, data, error, progress = () => {}) {
       data,
       error,
     );
-  let peer,
+  let retried = false,
+    peer,
     link,
     closed = false,
     timer;
   const host = !invite,
-    key = "coldbore-v1-" + (invite || code());
+    key = "coldbore-v2-" + (invite || code());
   function fail(message) {
     if (!closed) {
       close();
@@ -40,28 +41,52 @@ export function connect(invite, ready, open, data, error, progress = () => {}) {
       return;
     }
     link = channel;
+    let established = false;
     progress(
       host
         ? "Friend joining. Establishing direct connection…"
         : "Connecting directly to the host…",
     );
     clearTimeout(timer);
-    timer = setTimeout(
-      () =>
-        fail(
-          "Direct connection failed. Try a different network or use the LAN server.",
-        ),
-      25000,
-    );
-    channel.on("open", () => {
+    const drop = () => {
+      if (closed || link !== channel) return;
+      link = null;
       clearTimeout(timer);
-      if (!closed) open();
+      channel.close();
+      if (established) {
+        fail("Your opponent left the room.");
+        return;
+      }
+      if (host) {
+        progress(
+          "Connection failed. This code is still valid. Your friend can try again.",
+        );
+      } else if (!retried) {
+        retried = true;
+        progress("Retrying direct connection…");
+        timer = setTimeout(() => {
+          if (!closed)
+            handle(
+              peer.connect(key, { reliable: true, serialization: "json" }),
+            );
+        }, 1500);
+      } else
+        fail(
+          "Direct connection failed. Ask your friend to host or try the LAN server.",
+        );
+    };
+    timer = setTimeout(drop, 11500);
+    channel.on("open", () => {
+      if (closed || link !== channel) return;
+      established = true;
+      clearTimeout(timer);
+      open();
     });
     channel.on("data", (v) => {
-      if (!closed && typeof v === "object" && v) data(v);
+      if (!closed && link === channel && v && typeof v === "object") data(v);
     });
-    channel.on("close", () => fail("Your opponent left the room."));
-    channel.on("error", () => fail("Connection lost. Try hosting a new room."));
+    channel.on("close", drop);
+    channel.on("error", drop);
   }
   function start() {
     if (closed) return;
@@ -71,11 +96,16 @@ export function connect(invite, ready, open, data, error, progress = () => {}) {
     peer.on("open", () => {
       if (host) {
         clearTimeout(timer);
-        ready(key.slice("coldbore-v1-".length));
+        ready(key.slice("coldbore-v2-".length));
       } else {
         progress("Looking up the room…");
         handle(peer.connect(key, { reliable: true, serialization: "json" }));
       }
+    });
+    peer.on("disconnected", () => {
+      if (closed || link?.open || peer.destroyed) return;
+      progress("Reconnecting to room service…");
+      if (peer.disconnected) peer.reconnect();
     });
     peer.on("connection", (c) => (host ? handle(c) : c.close()));
     peer.on("error", (e) => {
@@ -107,7 +137,17 @@ export function connect(invite, ready, open, data, error, progress = () => {}) {
   }
   return {
     send(msg) {
-      if (link?.open) link.send(msg);
+      if (!link?.open) return;
+      // Drop superseded movement snapshots under backpressure, never a shot or match result.
+      if (
+        link.dataChannel?.bufferedAmount > 65536 &&
+        ((msg.type === "state" &&
+          msg.g.phase === "live" &&
+          !msg.g.events.length) ||
+          (msg.type === "input" && !msg.input.fire))
+      )
+        return;
+      link.send(msg);
     },
     close,
   };

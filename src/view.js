@@ -1,6 +1,8 @@
+import { weapons, sniper } from "./arsenal.js";
+import { playback, Director } from "./replay.js";
 import * as T from "three";
 import { arena } from "./scene.js";
-import { gun, soldier, part } from "./models.js";
+import { firearm, soldier, part, pose } from "./models.js";
 import { aim, eye, clamp, distance } from "./game.js";
 import { vault, exit, cover } from "./maps.js";
 const hot = "#ff793d",
@@ -22,11 +24,12 @@ export class View {
     this.ctx = this.hud.getContext("2d");
     this.overlay = new T.Scene();
     this.gunCam = new T.PerspectiveCamera(58, 1, 0.01, 8);
-    this.weapon = gun();
+    this.guns = weapons.map((_, i) => firearm(i));
+    this.director = new Director();
     const light = new T.DirectionalLight(0xffefd1, 2.5);
     light.position.set(-2, 4, -2);
     this.overlay.add(
-      this.weapon,
+      ...this.guns,
       new T.HemisphereLight(0xe5f6ff, 0x7c898d, 1.75),
       light,
     );
@@ -94,7 +97,7 @@ export class View {
       this.flying.push(o);
     }
   }
-  draw(g, id, input, delta) {
+  draw(g, id, input, delta, showReplay = true) {
     const p = g.players[id],
       q = g.players[1 - id],
       w = innerWidth,
@@ -111,8 +114,12 @@ export class View {
       me = g.robber === id;
     const t = g.time,
       rate = 1 - Math.exp(-delta * 18);
+    const replay = showReplay ? playback(g) : null;
+    const wpn = weapons[p.weapon],
+      long = p.weapon === sniper;
     const scoped =
       input.scope &&
+      !p.draw &&
       !p.reload &&
       (live || (g.phase === "result" && g.timer > 3.3)) &&
       p.hp > 0;
@@ -120,7 +127,7 @@ export class View {
     const z = this.zoom,
       cam = this.cam;
     const a = aim({ ...p, yaw: input.yaw, pitch: input.pitch }, t);
-    cam.fov = mix(68, 9.6, z);
+    cam.fov = mix(68, wpn.fov, z);
     cam.updateProjectionMatrix();
     const bob = Math.min(1, p.speed / 3) * (1 - z);
     cam.position.set(p.x, eye(p) + bob * Math.sin(13 * t) * 0.013, p.z);
@@ -131,28 +138,33 @@ export class View {
       "YXZ",
     );
     cam.updateMatrixWorld();
-    const actor = this.actor,
-      { upper, legs, flame, bag } = actor.userData;
-    actor.position.set(q.x, 0, q.z);
-    actor.rotation.set(
-      0,
-      -q.yaw,
-      q.hp ? 0 : 1.46 * Math.min(1, (4 - g.timer) * 2.5),
-      "YXZ",
-    );
-    upper.position.y = q.low ? -0.6 : 0;
-    bag.visible = heist && !me && g.loot;
-    legs.forEach((m, j) => {
-      m.scale.y = q.low ? 0.42 : 1;
-      m.position.y = q.low ? 0.35 : 0.84;
-      m.rotation.x =
-        (j ? 1 : -1) * Math.sin(t * 11) * Math.min(0.65, q.speed * 0.14);
-    });
     const front =
-      Math.cos(q.yaw) * (p.z - q.z) * -1 + Math.sin(q.yaw) * (p.x - q.x);
-    const glint = q.scope > 0.65 && front > distance(p, q) * 0.84 && q.hp > 0;
-    flame.visible = glint || q.cool > 1.43;
-    flame.scale.setScalar(q.cool > 1.43 ? 0.2 : 0.06);
+      -Math.cos(q.yaw) * (p.z - q.z) + Math.sin(q.yaw) * (p.x - q.x);
+    const glint =
+      q.weapon === sniper &&
+      q.scope > 0.65 &&
+      front > distance(p, q) * 0.84 &&
+      q.hp > 0;
+    if (replay) {
+      this.director.stage(this.scene, cam, g, replay);
+      pose(
+        this.actor,
+        replay.target,
+        replay.elapsed,
+        heist && g.loot && replay.target.id === g.robber,
+        replay.fall,
+      );
+    } else {
+      this.director.clear();
+      pose(
+        this.actor,
+        q,
+        t,
+        heist && !me && g.loot,
+        q.hp ? 0 : clamp((4 - g.timer) * 2.5, 0, 1),
+      );
+    }
+    this.scene.userData.animate?.(g);
     const snow = this.scene.userData.snow;
     if (snow) snow.position.y = -((t * 1.24) % 19);
     this.flying = this.flying.filter((o) => {
@@ -166,23 +178,35 @@ export class View {
     });
     this.renderer.clear();
     this.renderer.render(this.scene, cam);
-    if (z < 0.88 && p.hp) {
-      const gun = this.weapon;
+    if (!replay && (!long || z < 0.88) && p.hp) {
+      const gun = this.guns[p.weapon];
+      this.guns.forEach((m) => (m.visible = m === gun));
+      const tilt = Math.sin((Math.PI * p.reload) / wpn.reload);
+      const hide = p.draw / wpn.draw;
+      const raise = [0.154, 0.078, 0.16, 0.147][p.weapon],
+        side = p.weapon === 1 ? 0.152 : 0.228;
+      const rise = p.weapon === 1 ? 0.226 : 0.29;
+      const depth = p.weapon === 1 ? 0.372 : 0.41;
+      const sway = Math.sin(p.walk) * 0.011 * bob;
+
       gun.position.set(
-        0.24 * (1 - z) + Math.sin(t * 6.5) * 0.013 * bob,
-        -0.303 +
-          z * 0.143 +
-          bob * Math.cos(t * 13) * 0.009 -
-          (p.reload ? 0.19 : 0),
-        -0.415 + p.kick * 1.6,
+        side * (1 - z) + sway,
+        -mix(rise, raise, z) +
+          Math.cos(p.walk * 2) * bob * 0.009 -
+          tilt * 0.133 -
+          hide * 0.39,
+        -depth + p.kick * 1.6,
       );
       gun.rotation.set(
-        0.055 + p.kick * 1.9,
-        -0.015 + 0.135 * (1 - z),
-        -0.06 - (p.reload ? 0.65 : 0),
+        0.044 * (1 - z) + p.kick * 1.15 - 0.26 * hide,
+        0.125 * (1 - z) - tilt * 0.34,
+        -0.057 * (1 - z) - 0.75 * tilt - 0.29 * hide - p.lean * 0.048,
       );
-      gun.userData.bolt.position.z =
-        Math.max(0, 1 - Math.abs(p.cool - 0.83) * 3) * 0.11;
+      if (gun.userData.bolt)
+        gun.userData.bolt.position.z =
+          Math.max(0, 1 - Math.abs(p.cool - 0.83) * 3) * 0.11;
+      if (gun.userData.slide)
+        gun.userData.slide.position.z = Math.min(1, p.kick * 26) * 0.041;
       this.renderer.clearDepth();
       this.renderer.render(this.overlay, this.gunCam);
     }
@@ -224,6 +248,10 @@ export class View {
     shade.addColorStop(0, "transparent");
     shade.addColorStop(1, this.hurt ? "#b51200ed" : "#000a");
     rect(0, 0, w, h, shade);
+    if (replay) {
+      this.director.caption(ctx, w, h, g, replay, id);
+      return;
+    }
     if (glint) {
       const v = spot(q.x, eye(q), q.z);
       if (
@@ -245,7 +273,7 @@ export class View {
     }
     ctx.save();
     ctx.translate(cx, cy);
-    if (z > 0.68) {
+    if (long && z > 0.68) {
       const r = Math.min(cx, cy) * 0.914;
       ctx.beginPath();
       ctx.rect(-cx, -cy, w, h);
@@ -276,6 +304,13 @@ export class View {
       }
       rect(-1.2, -1.2, 2.4, 2.4, "#fd310d");
       text("8×   /   MRAD", 0, r * 0.76, 12, cream);
+    } else if (!long && z > 0.67) {
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.15, 0, Math.PI * 2);
+      ctx.fillStyle = "#ff4525";
+      ctx.shadowBlur = 6;
+      ctx.shadowColor = "red";
+      ctx.fill();
     } else if (live) {
       for (let i = 0; i < 4; i++) {
         line(0, 6, 0, 13, "#0008", 3);
@@ -291,6 +326,16 @@ export class View {
       }
     }
     ctx.restore();
+    if (this.flash > 0 && !long && z < 0.68) {
+      const x = cx + w * 0.038,
+        y = cy + h * 0.15,
+        r = h * this.flash * 1.67;
+      const bloom = ctx.createRadialGradient(x, y, 0, x, y, r);
+      bloom.addColorStop(0, "#fffbd6");
+      bloom.addColorStop(0.31, "#ffb4499c");
+      bloom.addColorStop(1, "#ff790000");
+      rect(x - r, y - r, r * 2, r * 2, bloom);
+    }
     if (this.flash > 0)
       rect(0, 0, w, h, "rgba(255,211,128," + this.flash * 1.7 + ")");
     for (const k of ["flash", "hit", "hurt"])
@@ -328,7 +373,11 @@ export class View {
           u = clamp(v.y, 110, h - 115);
         const rel = Math.atan2(obj.x - p.x, p.z - obj.z) - input.yaw;
         const x = v.ok ? l : Math.sin(rel) > 0 ? w - 73 : 73,
-          y = v.ok ? u : cy;
+          y = v.ok
+            ? Math.abs(l - cx) < 90 && Math.abs(u - cy) < 65
+              ? cy - 74
+              : u
+            : cy;
         rect(x - 52, y - 15, 104, 25, "#081217d9");
         text(
           (g.loot ? "EXIT " : "VAULT ") + Math.round(dist) + " m",
@@ -374,9 +423,72 @@ export class View {
     );
     rect(32, h - 24, 140, 4, "#ffffff44");
     rect(32, h - 24, p.stamina * 1.4, 4, p.winded ? hot : ice);
-    text("M-24   /   7.62", w - 32, h - 65, 12, cream, "right");
+    if (heist) {
+      const width = Math.min(114, (w - 64) / 4);
+      for (const [j, def] of weapons.entries()) {
+        const x = w - 32 - width * (4 - j),
+          sel = j === p.weapon;
+        rect(
+          x,
+          w < 1120 ? 91 : 26,
+          width - 4,
+          35,
+          sel ? "#101a1fef" : "#0d1319aa",
+        );
+        rect(
+          x,
+          w < 1120 ? 126 : 61,
+          width - 4,
+          sel ? 3 : 1,
+          sel ? hot : "#ffffff51",
+        );
+        text(
+          j + 1,
+          x + 10,
+          w < 1120 ? 113 : 48,
+          12,
+          sel ? hot : "#b9c4c9",
+          "left",
+        );
+        text(
+          def.name.toUpperCase(),
+          x + width * 0.56,
+          w < 1120 ? 113 : 48,
+          12,
+          sel ? cream : "#bbc7c9",
+        );
+      }
+    }
     text(
-      "0" + p.ammo + "  /  " + String(p.spare).padStart(2, "0"),
+      wpn.name.toUpperCase() + "   /   " + wpn.tag.toUpperCase(),
+      w - 32,
+      h - 65,
+      12,
+      cream,
+      "right",
+    );
+    const bw = Math.min(6, 148 / wpn.capacity);
+    for (let k = 0; k < wpn.capacity; k++)
+      rect(
+        w - 32 - (wpn.capacity - k) * bw,
+        h - 20,
+        bw - 1,
+        5,
+        k < p.ammo ? (p.ammo <= wpn.capacity * 0.2 ? hot : cream) : "#ffffff40",
+      );
+    if (p.draw || p.reload)
+      rect(
+        cx - 72,
+        h - 24,
+        144 * (1 - (p.draw ? p.draw / wpn.draw : p.reload / wpn.reload)),
+        3,
+        hot,
+      );
+
+    text(
+      String(p.ammo).padStart(2, "0") +
+        "  /  " +
+        String(p.spare).padStart(2, "0"),
       w - 32,
       h - 30,
       24,
@@ -384,17 +496,23 @@ export class View {
       "right",
     );
     if (live) {
-      const msg = p.reload
-        ? "RELOADING"
-        : !p.ammo
-          ? "R   RELOAD"
-          : p.cool
-            ? "CYCLING BOLT"
-            : scoped && !p.steady
-              ? "SHIFT   STEADY"
-              : !scoped && g.timer > (heist ? 142 : 112)
-                ? "RMB   SCOPE      LMB   FIRE      SHIFT   SPRINT"
-                : "";
+      const msg = p.draw
+        ? "DRAWING"
+        : p.reload
+          ? "RELOADING"
+          : !p.ammo
+            ? p.spare
+              ? "R   RELOAD"
+              : heist
+                ? "EMPTY   /   SWITCH WEAPON"
+                : "EMPTY"
+            : p.cool && long
+              ? "CYCLING BOLT"
+              : scoped && !p.steady
+                ? "SHIFT   STEADY"
+                : !scoped && g.timer > (heist ? 142 : 112)
+                  ? "SPACE / RMB   AIM      F / LMB   FIRE"
+                  : "";
       text(msg, cx, h - 33, 12);
     } else if (g.phase === "ready" || (g.phase === "result" && g.timer < 3.3)) {
       rect(0, cy - 72, w, 144, "#050e13ba");
