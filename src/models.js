@@ -59,10 +59,23 @@ export function gun(arms = true) {
   pipe(ring, 0, sy, -0.04, 0.078, 0.008);
   pipe(black, 0, sy, -0.036, 0.071, 0.009);
   const lens = pipe(0x183743, 0, sy, -0.03, 0.063, 0.005);
-  lens.material = new T.MeshPhongMaterial({
-    color: 0x163442,
-    shininess: 8,
-    specular: 0x8b9289,
+
+  // Tinted optics with a reflected horizon and light catching the rim.
+  lens.material = new T.ShaderMaterial({
+    vertexShader: `varying vec3 v;
+      void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `varying vec3 v;
+      void main(){
+        vec2 p=vec2(v.x,-v.z);
+        float r=length(p);
+        float a=smoothstep(.03,.41,p.y+p.x*.23);
+        vec3 c=mix(vec3(.003,.008,.011),vec3(.047,.095,.108),a);
+        c+=vec3(.31,.18,.073)*pow(max(0.,1.-length(p-vec2(-.51,.4))),5.);
+        c+=vec3(.06,.12,.16)*smoothstep(.64,.96,r);
+        c+=vec3(.3,.25,.16)*smoothstep(.95,.99,r);
+        gl_FragColor=vec4(c,1.);
+        #include <colorspace_fragment>
+      }`,
   });
   for (let j = 0; j < 44; j++) {
     const t = (j * 2 * Math.PI) / 44;

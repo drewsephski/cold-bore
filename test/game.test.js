@@ -70,3 +70,36 @@ test("bot robber can navigate around the central sculpture", () => {
   }
   assert.fail("bot did not reach both objectives");
 });
+test("hunter takes bank timeout, duel timeouts are draws", () => {
+  for (const mode of ["duel", "heist"]) {
+    const g = live(mode);
+    g.timer = 0.001;
+    tick(g, 1);
+    assert.equal(g.winner, mode === "duel" ? -1 : 1);
+  }
+});
+test("bolt and magazine prevent immediate repeat fire", () => {
+  const g = live();
+  tick(g, 45, { fire: true, pitch: 0.45 });
+  assert.equal(g.players[0].ammo, 4);
+  tick(g, 55);
+  tick(g, 170, { reload: true });
+  assert.equal(g.players[0].ammo, 5);
+  assert.equal(g.players[0].spare, 19);
+});
+test("third won round ends match", () => {
+  const g = live("heist");
+  g.scores[1] = 2;
+  g.timer = 0.001;
+  tick(g, 255);
+  assert.equal(g.phase, "over");
+  assert.equal(g.scores[1], 3);
+});
+test("guest controls are bounded and cannot set health or coordinates", () => {
+  const i = clean({ hp: 500, x: 100, z: -Infinity, yaw: NaN, pitch: 200 });
+  assert.equal(i.hp, undefined);
+  assert.equal(i.x, 1);
+  assert.equal(i.z, 0);
+  assert.equal(i.yaw, 0);
+  assert.ok(i.pitch < 1.5);
+});

@@ -317,10 +317,7 @@ export function arena(mode) {
         box(k, y / 2, z, 0.04, y, d + 0.03, metal);
   }
   for (const [list, mat] of [
-    [
-      blocks,
-      new T.MeshStandardMaterial({ map: surface(rand), roughness: 0.9 }),
-    ],
+    [blocks, new T.MeshLambertMaterial({ map: surface(rand) })],
     [lit, new T.MeshBasicMaterial()],
   ]) {
     const mesh = new T.InstancedMesh(new T.BoxGeometry(), mat, list.length);

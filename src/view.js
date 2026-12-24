@@ -15,6 +15,8 @@ export class View {
       powerPreference: "high-performance",
     });
     this.renderer.autoClear = false;
+    this.slow = 0;
+    this.limit = 2050;
     this.cam = new T.PerspectiveCamera(68, 1, 0.04, 630);
     this.hud = document.querySelector("#hud");
     this.ctx = this.hud.getContext("2d");
@@ -41,7 +43,7 @@ export class View {
     const w = innerWidth,
       h = innerHeight,
       pixel = Math.min(devicePixelRatio, 1.6, 2050 / w);
-    this.renderer.setPixelRatio(pixel);
+    this.renderer.setPixelRatio(Math.min(pixel, this.limit / w));
     this.renderer.setSize(w, h, false);
     this.hud.width = w * pixel;
     this.hud.height = h * pixel;
@@ -97,12 +99,23 @@ export class View {
       q = g.players[1 - id],
       w = innerWidth,
       h = innerHeight;
+    if (delta > 0.06 && this.limit > 740) {
+      if (++this.slow >= 5) {
+        this.slow = 0;
+        this.limit = Math.max(740, this.renderer.domElement.width * 0.72);
+        this.resize();
+      }
+    } else this.slow = 0;
     const live = g.phase === "live",
       heist = g.mode === "heist",
       me = g.robber === id;
     const t = g.time,
       rate = 1 - Math.exp(-delta * 18);
-    const scoped = input.scope && !p.reload && live && p.hp > 0;
+    const scoped =
+      input.scope &&
+      !p.reload &&
+      (live || (g.phase === "result" && g.timer > 3.3)) &&
+      p.hp > 0;
     this.zoom = mix(this.zoom, scoped ? 1 : 0, rate);
     const z = this.zoom,
       cam = this.cam;
@@ -121,7 +134,12 @@ export class View {
     const actor = this.actor,
       { upper, legs, flame, bag } = actor.userData;
     actor.position.set(q.x, 0, q.z);
-    actor.rotation.set(0, -q.yaw, q.hp ? 0 : 1.46, "YXZ");
+    actor.rotation.set(
+      0,
+      -q.yaw,
+      q.hp ? 0 : 1.46 * Math.min(1, (4 - g.timer) * 2.5),
+      "YXZ",
+    );
     upper.position.y = q.low ? -0.6 : 0;
     bag.visible = heist && !me && g.loot;
     legs.forEach((m, j) => {
@@ -151,12 +169,12 @@ export class View {
     if (z < 0.88 && p.hp) {
       const gun = this.weapon;
       gun.position.set(
-        0.22 * (1 - z) + Math.sin(t * 6.5) * 0.013 * bob,
-        -0.265 +
-          z * 0.105 +
+        0.24 * (1 - z) + Math.sin(t * 6.5) * 0.013 * bob,
+        -0.303 +
+          z * 0.143 +
           bob * Math.cos(t * 13) * 0.009 -
           (p.reload ? 0.19 : 0),
-        -0.36 + p.kick * 1.6,
+        -0.415 + p.kick * 1.6,
       );
       gun.rotation.set(
         0.055 + p.kick * 1.9,
@@ -216,7 +234,7 @@ export class View {
           z: q.z - p.z,
         }) === Infinity
       ) {
-        const r = (10 + z * 13) * (1 + 0.18 * Math.sin(t * 10));
+        const r = (9 + z * 6) * (1 + 0.18 * Math.sin(t * 10));
         const light = ctx.createRadialGradient(v.x, v.y, 0, v.x, v.y, r);
         light.addColorStop(0, "#fff");
         light.addColorStop(0.17, "#ffdc85dd");
@@ -378,7 +396,7 @@ export class View {
                 ? "RMB   SCOPE      LMB   FIRE      SHIFT   SPRINT"
                 : "";
       text(msg, cx, h - 33, 12);
-    } else if (g.phase !== "over") {
+    } else if (g.phase === "ready" || (g.phase === "result" && g.timer < 3.3)) {
       rect(0, cy - 72, w, 144, "#050e13ba");
       text(
         g.phase === "ready"

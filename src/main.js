@@ -22,7 +22,7 @@ let mode = "duel",
   level = 1,
   hostReady = false,
   guestReady = false,
-  returnTo = home;
+  freeMouse = false;
 let mute = false,
   sense = 1,
   volume = 0.65,
@@ -181,7 +181,9 @@ function configure(which) {
 function online(prefill = "") {
   menu(
     "Private match",
-    "<p>Share a room code with one friend. Your browsers connect directly, so only play with people you trust.</p>" +
+    (document.body.dataset.rooms === "lan"
+      ? "<p>Both players must open this LAN server. Share the host’s network address and room code.</p>"
+      : "<p>Share a room code with one friend. Your browsers connect directly, so only play with people you trust.</p>") +
       select(
         "mode",
         "Mode",
@@ -205,6 +207,13 @@ function online(prefill = "") {
   side();
   $("go").onclick = () => room("");
   $("code").value = prefill;
+  if (prefill) {
+    $("go").hidden = true;
+    $("mode").parentElement.hidden = true;
+    $("side").hidden = true;
+    panel.querySelector("p").textContent =
+      "Your friend sent you an invite. Join to see the mode and role. Connect only to people you trust.";
+  }
   $("join").onclick = () => {
     const key = $("code").value.trim().toUpperCase();
     if (!/^[A-Z2-9]{8}$/.test(key)) {
@@ -257,7 +266,17 @@ function room(code) {
     message,
     (reason) => {
       home();
-      notice(reason);
+      menu(
+        "Disconnected",
+        '<p id="connectionIssue"></p>' + action("Private match"),
+        home,
+      );
+      $("connectionIssue").textContent = reason;
+      $("go").onclick = () => online(code);
+    },
+    (status) => {
+      const line = panel.querySelector("p");
+      if (line) line.textContent = status;
     },
   );
 }
@@ -359,18 +378,23 @@ function begin() {
   lastStep = 0;
   sync();
   ui.hidden = true;
-  if (channel && !document.pointerLockElement) pause();
+  if (channel && !document.pointerLockElement && !freeMouse) pause();
+}
+function useFreeMouse() {
+  if (freeMouse) return;
+  freeMouse = true;
+  notice("Mouse capture unavailable. Move to aim, use arrow keys to turn.");
 }
 function lock() {
   wake();
+  freeMouse = false;
   try {
-    canvas
-      .requestPointerLock()
-      ?.catch(() => notice("Click the game to capture your mouse."));
+    canvas.requestPointerLock()?.catch(useFreeMouse);
   } catch {
-    notice("Click the game to capture your mouse.");
+    useFreeMouse();
   }
 }
+document.onpointerlockerror = useFreeMouse;
 function pause() {
   if (!game || finished) return;
   paused = true;
@@ -489,7 +513,8 @@ document.oncontextmenu = (e) => {
   if (game) e.preventDefault();
 };
 document.onpointerlockchange = () => {
-  if (!document.pointerLockElement && game && !finished) pause();
+  if (document.pointerLockElement) freeMouse = false;
+  else if (game && !finished && !freeMouse) pause();
 };
 window.onblur = () => {
   if (game && !paused) {
@@ -499,21 +524,29 @@ window.onblur = () => {
 };
 document.onkeydown = (e) => {
   if (e.code === "Escape") {
-    if (game && !paused) pause();
-    else if (!ui.hidden && !panel.hidden && $("back")) $("back").click();
+    if (game && !paused) {
+      document.exitPointerLock?.();
+      pause();
+    } else if (!ui.hidden && !panel.hidden && $("back")) $("back").click();
   }
   if (game && !paused) keys[e.code] = true;
 };
 document.onkeyup = (e) => (keys[e.code] = false);
 document.onmousemove = (e) => {
-  if (!game || paused || finished || !document.pointerLockElement) return;
+  if (
+    !game ||
+    paused ||
+    finished ||
+    (!freeMouse && !document.pointerLockElement)
+  )
+    return;
   const scale = 0.002 * sense * (input.scope ? 0.145 : 1);
   input.yaw += e.movementX * scale;
   input.pitch = clamp(input.pitch - e.movementY * scale, -1.47, 1.47);
 };
 canvas.onmousedown = (e) => {
   if (!game || paused || finished) return;
-  if (!document.pointerLockElement) {
+  if (!document.pointerLockElement && !freeMouse) {
     lock();
     return;
   }
@@ -538,6 +571,17 @@ function frame(now) {
   previous = now;
   if (!game || finished || (paused && !channel)) return;
   controls();
+  if (freeMouse && !paused) {
+    const amount = delta * (input.scope ? 0.27 : 1.9);
+    input.yaw +=
+      amount * ((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0));
+    input.pitch = clamp(
+      input.pitch +
+        amount * ((keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0)),
+      -1.47,
+      1.47,
+    );
+  }
   if (id === 0) {
     acc += delta;
     while (acc >= dt) {

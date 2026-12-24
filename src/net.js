@@ -1,9 +1,21 @@
+import { relay } from "./relay.js";
 const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const code = () =>
   [...crypto.getRandomValues(new Uint8Array(8))]
     .map((b) => letters[b % 32])
     .join("");
-export function connect(invite, ready, open, data, error) {
+export function connect(invite, ready, open, data, error, progress = () => {}) {
+  if (document.body.dataset.rooms === "lan")
+    return relay(
+      (location.protocol === "https:" ? "wss://" : "ws://") +
+        location.host +
+        "/rooms",
+      invite,
+      ready,
+      open,
+      data,
+      error,
+    );
   let peer,
     link,
     closed = false,
@@ -28,6 +40,19 @@ export function connect(invite, ready, open, data, error) {
       return;
     }
     link = channel;
+    progress(
+      host
+        ? "Friend joining. Establishing direct connection…"
+        : "Connecting directly to the host…",
+    );
+    clearTimeout(timer);
+    timer = setTimeout(
+      () =>
+        fail(
+          "Direct connection failed. Try a different network or use the LAN server.",
+        ),
+      25000,
+    );
     channel.on("open", () => {
       clearTimeout(timer);
       if (!closed) open();
@@ -40,17 +65,21 @@ export function connect(invite, ready, open, data, error) {
   }
   function start() {
     if (closed) return;
-    peer = new window.Peer(host ? key : undefined, { debug: 0 });
+    if (!window.Peer || !window.RTCPeerConnection)
+      return fail("WebRTC unavailable. Open the game in a desktop browser.");
+    peer = new window.Peer(host ? key : "cb-guest-" + code(), { debug: 0 });
     peer.on("open", () => {
       if (host) {
         clearTimeout(timer);
         ready(key.slice("coldbore-v1-".length));
-      } else
+      } else {
+        progress("Looking up the room…");
         handle(peer.connect(key, { reliable: true, serialization: "json" }));
+      }
     });
     peer.on("connection", (c) => (host ? handle(c) : c.close()));
     peer.on("error", (e) => {
-      if (!link?.open)
+      if (!link?.open && !closed)
         fail(
           e.type === "peer-unavailable"
             ? "Room not found. Check your code."

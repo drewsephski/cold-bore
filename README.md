@@ -28,3 +28,9 @@ Use Node 22+ and npm. Run `npm ci`, then `npm start` and open http://localhost:4
 Three.js renders procedural geometry. The 60 Hz simulation handles movement, aim, projectiles, hit zones and round state. Distances are meters. The model uses constant horizontal velocity and gravity, without drag, wind or penetration. The bot uses line of sight, reaction delays and grid navigation. Direct multiplayer uses PeerJS (loaded on demand from jsDelivr) and its free cloud signaling service. The host simulates both players. This is a prototype for friendly matches, with no dedicated server, ranked anti-cheat, lag compensation or reconnect. Restrictive networks may prevent joining.
 
 Original menu artwork and field sound effects were generated for this game. Three.js is distributed under the MIT license included in the bundled script.
+
+## LAN fallback
+
+If your network blocks WebRTC, start a single copy with `npm start`. On both computers open the same server using its LAN address, for example `http://192.168.1.10:4173/` if that is the host’s address. Both players should use that address instead of localhost for shareable invitations. Use **Private match** as usual. The included server relays WebSocket messages between two clients, and the host browser still simulates the match. Use it on a trusted private network. The hosted and LAN lobby systems are separate.
+
+If mouse capture is unavailable, moving the mouse within the window still aims. Use the arrow keys for larger turns. Escape opens the in-game menu.
