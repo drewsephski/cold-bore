@@ -1,3 +1,4 @@
+import { ambience } from "./environment.js";
 import { detail } from "./detail.js";
 import * as T from "three";
 import { maps } from "./maps.js";
@@ -82,16 +83,16 @@ export function arena(mode) {
     const sky = new T.Mesh(
       new T.SphereGeometry(540, 32, 16),
       new T.ShaderMaterial({
-        side: T.BackSide,
+        uniforms:{clock:{value:0}},side: T.BackSide,
         depthWrite: false,
         vertexShader:
           "varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
         fragmentShader: `
- varying vec3 dir;
+ uniform float clock;varying vec3 dir;
  void main(){
  vec3 ray=normalize(dir);float s=max(0.,dot(ray,normalize(vec3(.39,.19,-1.))));
  vec3 color=mix(vec3(.75,.83,.82),vec3(.112,.24,.34),smoothstep(-.05,.62,ray.y));
- vec2 uv=ray.xz/(.12+max(0.,ray.y));
+ vec2 uv=vec2(clock*.006,0.)+ray.xz/(.12+max(0.,ray.y));
  float vapor=sin(uv.x*3.+cos(uv.y*2.))*.5+sin(uv.y*6.+sin(uv.x*4.))*.25+sin(uv.y*12.+uv.x*2.)*.125;
  color+=.11*vapor*smoothstep(0.,.24,ray.y);
  color+=vec3(.65,.38,.16)*pow(s,18.)+vec3(1.,.85,.58)*pow(s,950.);
@@ -100,7 +101,7 @@ export function arena(mode) {
  }`,
       }),
     );
-    scene.add(sky);
+    scene.userData.sky=sky;scene.add(sky);
     for (let j = 0; j < 94; j++) {
       const a = rand() * Math.PI * 2,
         r = 125 + rand() * 200;
@@ -184,9 +185,9 @@ export function arena(mode) {
     scene.add(snowflakes);
     scene.userData.snow = snowflakes;
   } else {
-    box(0, -0.13, 1, 32, 0.25, 68, stone);
+    box(0, -0.13, 7, 32, 0.25, 52, stone);
     for (let j = -7; j <= 7; j++)
-      for (let k = -15; k <= 16; k++)
+      for (let k = -9; k <= 16; k++)
         box(
           j * 2,
           0,
@@ -196,9 +197,9 @@ export function arena(mode) {
           1.975,
           (j + k) % 2 ? 0xb4aa95 : 0xe6ddc5,
         );
-    box(0, 0.014, 0, 4, 0.01, 56, 0x74382c);
+    box(0, 0.014, 4.5, 4, 0.01, 47, 0x74382c);
     for (const s of [-1, 1]) {
-      box(1.84 * s, 0.023, 0, 0.055, 0.014, 56, brass);
+      box(1.84 * s, 0.023, 4.5, 0.055, 0.014, 47, brass);
       box(8 * s, 9, 1, 1.98, 0.9, 65, dark);
       box(8 * s, 8.5, 1, 2, 0.12, 65, brass);
       for (let z = -28; z <= 28; z += 4) {
@@ -228,14 +229,14 @@ export function arena(mode) {
       [1.15, -27.6, dark],
       [0.39, -27.51, brass],
     ])
-      cylinder(scene, c, 0, 2.86, z, r, 0.14);
+      cylinder(scene, c, 0, 0.46, z, r, 0.14);
     for (let j = 0; j < 16; j++) {
       const a = (j * Math.PI) / 8;
       cylinder(
         scene,
         brass,
         2.17 * Math.sin(a),
-        2.86 + 2.17 * Math.cos(a),
+        0.46 + 2.17 * Math.cos(a),
         -27.59,
         0.105,
         0.22,
@@ -255,7 +256,9 @@ export function arena(mode) {
       vent: 0x627278,
       shed: 0x767d7a,
     };
-    box(x, y / 2, z, w, y, d, shell[kind] ?? wall);
+    const lower=h&&z<=-24?2.4:0
+    box(x, (y-lower) / 2, z, w, y+lower, d, kind==="rail"?dark:shell[kind] ?? wall);
+    if(kind==="rail")box(x,y+.025,z,.34,.07,1,brass);
     const band = (at, height, col, extra = 0.04) =>
       box(x, at, z, w + extra, height, d + extra, col);
     if (!h) {
@@ -328,6 +331,7 @@ export function arena(mode) {
         box(k, y / 2, z, 0.04, y, d + 0.03, metal);
   }
   detail(scene, h, box, lamp, label, rand);
+  ambience(scene,h,box,lamp,label,rand,sun);
   for (const [list, mat] of [
     [blocks, new T.MeshLambertMaterial({ map: surface(rand) })],
     [lit, new T.MeshBasicMaterial()],
@@ -341,7 +345,7 @@ export function arena(mode) {
       mesh.setMatrixAt(i, obj.matrix);
       mesh.setColorAt(i, new T.Color(color));
     });
-    scene.add(mesh);
+    mesh.receiveShadow=list===blocks;scene.add(mesh);
   }
   return scene;
 }

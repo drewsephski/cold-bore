@@ -4,7 +4,7 @@ import * as T from "three";
 import { arena } from "./scene.js";
 import { firearm, soldier, part, pose } from "./models.js";
 import { aim, eye, clamp, distance } from "./game.js";
-import { vault, exit, cover } from "./maps.js";
+import { vault, exit, cover,doors,floorY } from "./maps.js";
 const hot = "#ff793d",
   ice = "#c5f6fc",
   cream = "#f6f6ed";
@@ -164,7 +164,7 @@ export class View {
         q.hp ? 0 : clamp((4 - g.timer) * 2.5, 0, 1),
       );
     }
-    this.scene.userData.animate?.(g);
+    this.scene.userData.animate?.(g,this.quality??1,id);
     const snow = this.scene.userData.snow;
     if (snow) snow.position.y = -((t * 1.24) % 19);
     this.flying = this.flying.filter((o) => {
@@ -364,9 +364,10 @@ export class View {
       : "Eliminate the other sniper";
     text(role, 32, 43, 14, hot, "left");
     text(goal, 32, 65, 15, cream, "left", "Arial");
+    if(this.ping!=null)text(this.rival+"   /   "+(this.ping?this.ping+" ms":"…"),32,86,12,this.ping>160?hot:ice,"left")
     if (heist && live) {
-      const obj = g.loot ? exit : vault,
-        v = spot(obj.x, 1.45, obj.z),
+      const obj = g.loot ? g.escape : vault,
+        v = spot(obj.x, floorY(obj.x,obj.z)+1.45, obj.z),
         dist = distance(obj, p);
       if (!scoped && dist > 2.65) {
         const l = clamp(v.x, 70, w - 70),

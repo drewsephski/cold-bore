@@ -22,7 +22,7 @@ export function connect(invite, ready, open, data, error, progress = () => {}) {
     closed = false,
     timer;
   const host = !invite,
-    key = "coldbore-v2-" + (invite || code());
+    key = "coldbore-v3-" + (invite || code());
   function fail(message) {
     if (!closed) {
       close();
@@ -96,7 +96,7 @@ export function connect(invite, ready, open, data, error, progress = () => {}) {
     peer.on("open", () => {
       if (host) {
         clearTimeout(timer);
-        ready(key.slice("coldbore-v2-".length));
+        ready(key.slice("coldbore-v3-".length));
       } else {
         progress("Looking up the room…");
         handle(peer.connect(key, { reliable: true, serialization: "json" }));

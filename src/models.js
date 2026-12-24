@@ -1,3 +1,4 @@
+import {floorY} from "./maps.js"
 import * as T from "three";
 const cube = new T.BoxGeometry(),
   round = new T.SphereGeometry(1, 16, 12),
@@ -370,7 +371,7 @@ export function pose(actor, p, t, hasBag, fall = 0) {
     walk = p.walk,
     low = p.low ? 1 : 0;
   const hit = Math.max(0, 1 - (t - p.hitAt) / 0.24);
-  actor.position.set(p.x, 0.22 * fall, p.z);
+  actor.position.set(p.x, floorY(p.x,p.z)+0.22 * fall, p.z);
   actor.rotation.set(-0.18 * fall, -p.yaw, fall * 1.46, "YXZ");
   upper.position.y =
     -0.59 * low + Math.cos(walk * 2) * 0.021 * stride + Math.sin(t * 3) * 0.006;

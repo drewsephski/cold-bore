@@ -6,7 +6,7 @@ import {
   validSlot,
 } from "./arsenal.js";
 import {
-  maps,
+  floorY,panels,doors,gates,exits,maps,
   blocked,
   cover,
   intersect,
@@ -19,7 +19,7 @@ export const dt = 1 / 60,
   gravity = 9.81;
 export const clamp = (a, lo, hi) => Math.min(hi, Math.max(lo, a));
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-export const eye = (p) => (p.low ? 1.04 : 1.64);
+export const eye = (p) => floorY(p.x,p.z)+(p.low ? 1.04 : 1.64);
 export const vec = (a, b) => ({ x: b.x - a.x, y: b.y - a.y, z: b.z - a.z });
 export function clean(i = {}) {
   const axis = (k) => (Number.isFinite(i?.[k]) ? i[k] : 0);
@@ -74,7 +74,7 @@ function spawn(g) {
     return {
       id,
       x: h ? 0 : s * (g.round % 2 ? 2 : -6),
-      z: s * (h ? 25 : 82),
+      z: h?(s===1?25:-17):s*82,
       yaw: s === 1 ? 0 : Math.PI,
       pitch: 0,
       low: false,
@@ -91,6 +91,7 @@ function spawn(g) {
     };
   });
   Object.assign(g, {
+    broken:[],open:[false,false],power:true,escape:exits[g.round===1?0:1+Math.floor(Math.random()*2)],alarmAt:0,
     replay: null,
     loot: false,
     progress: 0,
@@ -111,7 +112,7 @@ export function aim(p, time) {
     pitch: p.pitch + Math.cos(2.82 * time) * a * 0.64 + p.kick,
   };
 }
-export function move(p, i, mode, carrying, delta) {
+export function move(p, i, mode, carrying, delta,g) {
   p.yaw = i.yaw;
   p.pitch = i.pitch;
   p.low = i.low;
@@ -134,8 +135,9 @@ export function move(p, i, mode, carrying, delta) {
   const x = clamp(p.x + (i.x * c + i.z * s) * f, left, right),
     z = clamp(p.z + (i.x * s - i.z * c) * f, back, front);
   const old = { x: p.x, z: p.z };
-  if (!blocked(maps[mode].boxes, x, p.z)) p.x = x;
-  if (!blocked(maps[mode].boxes, p.x, z)) p.z = z;
+  const solids=g&&mode==="heist"?maps[mode].boxes.concat(gates(g)):maps[mode].boxes;
+  if (!blocked(solids, x, p.z)) p.x = x;
+  if (!blocked(solids, p.x, z)) p.z = z;
   p.speed = distance(p, old) / delta;
   p.walk += distance(p, old) * (p.low ? 6 : 4.4);
   p.lean += (i.x - p.lean) * Math.min(1, delta * 10);
@@ -198,7 +200,7 @@ function end(g, winner, reason) {
   g.winner = winner;
   if (winner >= 0) g.scores[winner]++;
 }
-function advance(g, b) {
+function advance(g, b, history, latency) {
   const d = {
     x: b.vx * dt,
     y: b.vy * dt - gravity * dt * dt * 0.5,
@@ -206,24 +208,29 @@ function advance(g, b) {
   };
   b.vy -= gravity * dt;
   b.life += dt;
-  let f = cover(g.mode, b, d),
+  let f = cover(g.mode, b, d,0,g),
     zone = "";
-  if (d.y < 0 && (g.mode === "heist" || Math.abs(b.z) > 64) && b.y + d.y < 0)
+  if (d.y < 0 && ((g.mode === "heist" && b.z>=-18) || Math.abs(b.z) > 64) && b.y + d.y < 0)
     f = Math.min(f, -b.y / d.y);
   const target = g.players[1 - b.id],
-    top = eye(target);
+    pose = history?.lookup(1-b.id,latency?.[b.id]||0) || target,
+    top = eye(pose);
   if (target.hp > 0)
     for (const [name, y, w, h] of [
       ["Headshot", top, 0.34, 0.36],
       ["Chest", top - 0.46, 0.54, 0.56],
-      ["Leg", (top - 0.74) / 2, 0.48, top - 0.74],
+      ["Leg", (top + floorY(pose.x,pose.z) - 0.74) / 2, 0.48, top - floorY(pose.x,pose.z) - 0.74],
     ]) {
-      const t = intersect(b, d, { x: target.x, y, z: target.z, w, h, d: w });
+      const t = intersect(b, d, { x: pose.x, y, z: pose.z, w, h, d: w });
       if (t < f) {
         f = t;
         zone = name;
       }
     }
+  if(g.mode==="heist") panels.forEach((pane,j)=>{
+    if(g.broken.includes(j)||intersect(b,d,pane)>=f)return
+    g.broken.push(j);g.events.push({type:"shatter",...pane})
+  })
   for (const k of ["x", "y", "z"]) b[k] += d[k] * Math.min(f, 1);
   if (f === Infinity) return b.life < 0.55;
   g.events.push({
@@ -260,7 +267,8 @@ function advance(g, b) {
   }
   return false;
 }
-export function step(g, inputs) {
+export function step(g, inputs, history, latency) {
+  history?.record(g);
   if (g.phase === "over") return;
   g.time += dt;
   g.timer -= dt;
@@ -286,14 +294,22 @@ export function step(g, inputs) {
   }
   for (const p of g.players) {
     const i = inputs[p.id];
-    move(p, i, g.mode, g.loot && p.id === g.robber, dt);
+    move(p, i, g.mode, g.loot && p.id === g.robber, dt,g);
+    if(g.mode==="heist" && i.use&&!p.using){
+      doors.forEach((door,j)=>{
+        if(Math.abs(p.x-door.x)<2.45&&Math.abs(p.z-door.z)<2.1&&
+         (!g.open[j]||!g.players.some(other=>blocked([door],other.x,other.z))))g.open[j]=!g.open[j]
+      })
+      if(distance(p,{x:13,z:0})<2.55)g.power=!g.power
+    }
+    p.using=i.use;
     shoot(g, p, i);
   }
-  g.bullets = g.bullets.filter((b) => g.phase === "live" && advance(g, b));
+  g.bullets = g.bullets.filter((b) => g.phase === "live" && advance(g, b, history,latency));
   if (g.phase !== "live") return;
   if (g.mode === "heist") {
     const p = g.players[g.robber],
-      target = g.loot ? exit : vault;
+      target = g.loot ? g.escape : vault;
     if (distance(p, target) < 2.65 && inputs[p.id].use && p.speed < 0.3) {
       g.progress += dt / (g.loot ? 1.5 : 4);
       if (g.progress >= 1) {
@@ -302,7 +318,7 @@ export function step(g, inputs) {
           end(g, g.robber, "Cash extracted");
         } else {
           g.progress = 0;
-          g.loot = true;
+          g.loot = true;g.alarmAt=g.time;
           g.events.push({ type: "alarm" });
         }
       }

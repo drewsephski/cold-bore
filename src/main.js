@@ -1,3 +1,9 @@
+import { History, Motion } from "./motion.js";
+import { alias, meter } from "./protocol.js";
+import { rooms } from "./rooms.js";
+import { endpoint } from "./endpoint.js";
+let callsign="Rookie", rival="Opponent", ping=0, gauge, direct=false, historyBuffer, prediction=new Motion()
+const useRelay=()=>endpoint && document.body.dataset.rooms!=="lan"
 import { weapons, buttons, press, validSlot, sniper } from "./arsenal.js";
 import { chooser, choose } from "./loadout.js";
 let again = false,
@@ -49,7 +55,7 @@ let ctx,
   lastStep = 0,
   onlineTimeout = 0;
 try {
-  ({ mute, sense, volume, wins, losses, chosen, toggle, replays } = {
+  ({ mute, sense, volume, wins, losses, chosen, toggle, replays, callsign="Rookie" } = {
     mute,
     sense,
     volume,
@@ -77,7 +83,7 @@ function save() {
         sense,
         volume,
         wins,
-        losses,
+        callsign,losses,
         chosen,
         toggle,
         replays,
@@ -225,7 +231,9 @@ function online(prefill = "") {
     "Private match",
     (document.body.dataset.rooms === "lan"
       ? "<p>Both players must open this LAN server. Share the host’s network address and room code.</p>"
-      : "<p>Share a room code with one friend. Your browsers connect directly, so only play with people you trust.</p>") +
+      : "<p>Relay uses EMQX’s shared test service. Game data is encrypted with the invite code. Direct mode shares network addresses. Use a nickname and invite trusted friends only.</p>") +
+      '<label>Callsign<input type="text" id="callsign" maxlength="16" autocomplete="off"></label>' +
+      (useRelay()&&!prefill?select("transport","Connection",["Encrypted relay • beta","Direct"],direct?1:0):"")+
       select(
         "mode",
         "Mode",
@@ -234,9 +242,12 @@ function online(prefill = "") {
       ) +
       '<div id="side"></div>' +
       action("Host match") +
-      '<input type="text" id="code" placeholder="Room code" aria-label="Room code" maxlength="8" autocomplete="off">' +
+      '<input type="text" id="code" placeholder="Room code" aria-label="Room code" maxlength="16" autocomplete="off">' +
       action("Join match", "join", "alt"),
   );
+  $("callsign").value=alias(callsign)
+  $("callsign").oninput=e=>{callsign=e.target.value;save()}
+  if($("transport"))$("transport").onchange=e=>direct=!!e.target.selectedIndex
   const side = () => {
     mode = $("mode").selectedIndex ? "heist" : "duel";
     $("side").innerHTML =
@@ -258,8 +269,8 @@ function online(prefill = "") {
   }
   $("join").onclick = () => {
     const key = $("code").value.trim().toUpperCase();
-    if (!/^[A-Z2-9]{8}$/.test(key)) {
-      notice("Enter the eight-character room code.");
+    if (!/^(?:[A-Z2-9]{8}|[A-Z2-9]{16})$/.test(key)) {
+      notice("Enter the full room code.");
       return;
     }
     room(key);
@@ -274,7 +285,12 @@ function room(code) {
   hostReady = guestReady = false;
   $("settingsBtn").disabled = $("help").disabled = true;
   menu("Connecting", "<p>Contacting the room service…</p>");
-  channel = connect(
+  ping=0
+  rival="Opponent"
+  const viaRelay=useRelay() && (code?code.length===16:!direct)
+  const transport=viaRelay?rooms.bind(null,endpoint):connect
+  gauge=meter(m=>channel?.send(m),ms=>ping=ms)
+  channel = transport(
     code,
     (key) => {
       menu(
@@ -301,8 +317,9 @@ function room(code) {
       };
     },
     () => {
+      channel.send({type:"name",name:alias(callsign)})
       if (!id) {
-        channel.send({ type: "setup", mode, role });
+        channel.send({ type: "setup", mode, role, name:alias(callsign) });
         lobby();
       }
     },
@@ -318,6 +335,7 @@ function room(code) {
       $("go").onclick = () => online(code);
     },
     (status) => {
+      if(game)return notice(status);
       const line = panel.querySelector("p");
       if (line) line.textContent = status;
     },
@@ -325,7 +343,7 @@ function room(code) {
 }
 function lobby() {
   menu(
-    "Opponent found",
+    "Match lobby",
     "<p>" +
       (mode === "heist"
         ? "Bank heist. You start as the " +
@@ -334,8 +352,9 @@ function lobby() {
         : "Northline rooftop duel. First to three wins.") +
       "</p>" +
       (mode === "heist" ? chooser() : "") +
-      action("Ready up"),
+      '<div class="row"><span id="players"></span><kbd id="peerStatus">IN LOBBY</kbd></div>'+action("Ready up"),
   );
+  showNames()
   pick();
   $("go").onclick = () => {
     lock();
@@ -344,11 +363,12 @@ function lobby() {
     $("go").textContent = "Waiting for opponent";
     if (id) channel.send({ type: "ready", slot: chosen });
     else {
-      hostReady = true;
+      channel.send({type:"ready",slot:chosen});hostReady = true;
       tryStart();
     }
   };
 }
+function showNames(){if($("players"))$("players").textContent=alias(callsign)+"  /  "+rival}
 function tryStart() {
   if (hostReady && guestReady) {
     channel.send({ type: "begin", slot: chosen });
@@ -357,7 +377,10 @@ function tryStart() {
 }
 function message(m) {
   lastContact = performance.now();
-  if (m.type === "rematch" && game?.phase === "over") {
+  if(gauge?.accept(m,lastContact))return
+  if(m.type==="name"||m.type==="setup"){rival=alias(m.name);showNames()}
+  if(m.type==="ready"&&$("peerStatus"))$("peerStatus").textContent="READY"
+  if(m.type === "rematch" && game?.phase === "over") {
     peerAgain = true;
     restart();
     return;
@@ -391,7 +414,7 @@ function message(m) {
       ) &&
       (!m.g.replay || validSlot(m.g.replay.slot))
     ) {
-      game = m.g;
+      if(m.g.time<game.time && m.g.phase!=="ready")return; game = m.g;
       sync();
       effects(game.events);
       game.events = [];
@@ -445,6 +468,7 @@ function begin() {
   const slots = [chosen, channel ? otherWeapon : 0];
   game = newGame(mode, role, id ? slots.reverse() : slots);
   ai = channel ? null : bot(level);
+  prediction.reset(); historyBuffer=channel?new History():null;
   lastRound = 0;
   finished = false;
   paused = false;
@@ -732,12 +756,13 @@ function frame(now) {
       1.47,
     );
   }
+  if(channel)gauge.tick(now);
   if (channel && now - lastContact > 2500) {
     if (!stalled) {
       notice("Waiting for opponent…");
       stalled = true;
     }
-    if (now - lastContact > 15000) {
+    if (now - lastContact > 23000) {
       home();
       notice("Connection lost. Return to Private match to reconnect.");
       return;
@@ -760,21 +785,21 @@ function frame(now) {
         opponent = clean({ yaw: opponent.yaw, pitch: opponent.pitch });
       const second = ai ? ai(game) : opponent;
       if (ai && game.mode === "heist") second.slot = game.loadout[1];
-      step(game, [input, second]);
+      step(game,[input,second],historyBuffer,channel?[0,ping+65]:null);
       acc -= dt;
       input.fire = opponent.fire = false;
       sync();
     }
     if (
       channel &&
-      (now - lastSent > 32 || game.events.length || game.phase === "over")
+      (now - lastSent > (channel.kind==="relay"?78:32) || game.events.length || game.phase === "over")
     ) {
       channel.send({ type: "state", g: game });
       lastSent = now;
     }
     effects(game.events);
     game.events = [];
-  } else if (now - lastSent > 28 || input.fire) {
+  } else if (now - lastSent > (channel.kind==="relay"?78:28) || input.fire) {
     channel.send({ type: "input", input, round: game.round });
     lastSent = now;
     input.fire = false;
@@ -784,11 +809,12 @@ function frame(now) {
     play(5.2, 0.42, 0.43, 0.84 + Math.random() * 0.25);
     lastStep = game.time + (p.speed > 4 ? 0.29 : 0.5);
   }
-  view.draw(game, id, input, delta, replays && !skip);
+  view.ping=channel?ping:null; view.rival=channel?rival:""
+  view.draw(channel&&id?prediction.draw(game,id,input,delta,now,ping):game, id, input, delta, replays && !skip);
   if (game.phase === "over") finish();
 }
 soundIcon();
 const invite = location.hash.slice(1).toUpperCase();
-if (/^[A-Z2-9]{8}$/.test(invite)) online(invite);
+if (/^(?:[A-Z2-9]{8}|[A-Z2-9]{16})$/.test(invite)) online(invite);
 else home();
 requestAnimationFrame(frame);

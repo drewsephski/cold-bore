@@ -104,6 +104,7 @@ function floor(scene, bank, z0, rand) {
   );
   plane.rotation.x = -Math.PI / 2;
   plane.position.set(0, bank ? 0.037 : 0.016, z0);
+  if(bank){plane.material.map.repeat.y=0.8;plane.material.map.offset.y=0.15;plane.scale.y=0.8;plane.position.z=6.3;}
   plane.renderOrder = -2;
   scene.add(plane);
 }
@@ -231,9 +232,6 @@ export function detail(scene, h, box, lamp, label, rand) {
       for (const dx of [-1.72, 1.72]) {
         box(x + dx, 1.222, z, 0.62, 0.036, 0.36, graphite);
         box(x + dx, 1.302, z, 0.21, 0.14, 0.14, graphite);
-        box(x + dx, 1.437, z, 0.59, 0.28, 0.056, 0x182227);
-        lamp(x + dx, 1.437, z + 0.031, 0.525, 0.227, 0.009, 0x285561);
-        lamp(x + dx - 0.083, 1.477, z + 0.041, 0.2, 0.022, 0.006, 0xa6e8e4);
       }
       for (let j = 0; j < 3; j++) {
         box(x, 1.221 + j * 0.049, z, 0.33, 0.047, 0.157, 0x94a478);
@@ -265,7 +263,7 @@ export function detail(scene, h, box, lamp, label, rand) {
   for (const s of [-1, 1])
     label(scene, "M", 0, 1.66, s * 1.108, 7, 1.13, s < 0);
   const wheel = new T.Group();
-  wheel.position.set(0, 2.86, -27.39);
+  wheel.position.set(0, .46, -27.39);
   for (let j = 0; j < 4; j++)
     part(wheel, 0xeac080, 0, 0, 0, 0.09, 2.33, 0.13).rotation.z =
       (j * Math.PI) / 4;

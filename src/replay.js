@@ -1,6 +1,6 @@
 import { gravity, clamp } from "./game.js";
 import { weapons } from "./arsenal.js";
-import { cover } from "./maps.js";
+import { cover,floorY } from "./maps.js";
 import * as T from "three";
 // Actual shot endpoints plus the ballistic sag relative to their chord.
 export function sample(shot, u) {
@@ -81,7 +81,7 @@ export class Director {
     arm.y += 0.105 + 0.36 * close + 0.29 * r.fall;
     const limit = cover(g.mode, v, arm);
     cam.position.copy(v).addScaledVector(arm, Math.min(1, limit * 0.88));
-    cam.position.y = Math.max(0.24, cam.position.y);
+    cam.position.y = Math.max(floorY(cam.position.x,cam.position.z)+0.24, cam.position.y);
     const focus = v.clone().addScaledVector(axis, 1.55 * (1 - close));
     focus.y -= close * (0.15 + 0.66 * r.fall);
     cam.fov = 39;
