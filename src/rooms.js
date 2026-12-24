@@ -18,8 +18,8 @@ export async function envelope(key){
     return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},aes,bytes.slice(12))))
   }}
 }
-export function rooms(url,invite,ready,open,data,error,progress){
-  const key=invite||random(),me=random(),host=!invite
+export function rooms(url,invite,ready,open,data,error,progress,hostKey){
+  const key=invite||hostKey||random(),me=random(),host=!invite
   let transport,ws,box,joined=false,done=false,partner,attempts=0,seq=0,latest=0,linked=false
   let retry,deadline,beat,hello,lastSeen=0,sendChain=Promise.resolve(),receiveChain=Promise.resolve()
   const pending=new Map(),arrived=new Set();let packet=0;const flush=setInterval(()=>{for(const m of pending.values())transmit(m)},840)
@@ -67,7 +67,7 @@ export function rooms(url,invite,ready,open,data,error,progress){
         joined=true;attempts=0;clearTimeout(abort);clearTimeout(deadline)
         if(!linked){
           if(host)ready(key)
-          else{knock();hello=setInterval(knock,1100);deadline=setTimeout(()=>fail('Room not found or already full.'),13500)}
+          else{knock();hello=setInterval(knock,1100);deadline=setTimeout(()=>fail('Room not found or already full.'),hostKey?90000:13500)}
         }else{send({type:'pulse'});progress('Room connection restored.')}
         beat=setInterval(()=>{
           if(s.readyState!==1)return
@@ -93,5 +93,5 @@ export function rooms(url,invite,ready,open,data,error,progress){
   }
   deadline=setTimeout(()=>fail('Room service unavailable. Try Direct mode.'),17000)
   envelope(key).then(b=>{box=b;dial()}).catch(()=>fail('Online rooms require HTTPS.'))
-  return {send,close,kind:'relay'}
+  return {send,close,reconnect:()=>ws?.close(),kind:'relay'}
 }

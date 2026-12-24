@@ -108,7 +108,7 @@ export function aim(p, time) {
     (p.low ? 0.68 : 1) *
     (p.steady ? 0.11 : 1);
   return {
-    yaw: p.yaw + Math.sin(1.73 * time) * a,
+    yaw: p.yaw + (p.drift||0) + Math.sin(1.73 * time) * a,
     pitch: p.pitch + Math.cos(2.82 * time) * a * 0.64 + p.kick,
   };
 }
@@ -145,7 +145,7 @@ export function move(p, i, mode, carrying, delta,g) {
 function shoot(g, p, i) {
   if (g.mode === "heist") equip(p, i.slot);
   const w = kit[p.weapon];
-  p.kick *= Math.exp(-dt * (p.weapon === sniper ? 7 : 14));
+  p.drift=(p.drift||0)*Math.exp(-dt*9);p.kick *= Math.exp(-dt * (p.weapon === sniper ? 7 : 14));
   p.cool = Math.max(0, p.cool - dt);
   if (p.draw > 0) {
     p.draw = Math.max(0, p.draw - dt);
@@ -162,7 +162,7 @@ function shoot(g, p, i) {
   }
   if (p.cool > 1e-6) return;
   if (i.reload && p.ammo < w.capacity && p.spare) {
-    p.reload = w.reload;
+    p.emptyReload=!p.ammo;p.reloadLength=p.reload=w.reload*(p.emptyReload?1.14:1);
     p.scope = 0;
     g.events.push({ type: "reload", id: p.id, slot: p.weapon });
     return;
@@ -191,6 +191,9 @@ function shoot(g, p, i) {
   g.stats[p.id].shots++;
   p.ammo--;
   p.cool = w.interval;
+  const pattern=[[.13,-.22,.17],[-.17,.12],[.08],[-.31,.18,.41,-.19,.27,.34,-.45]][p.weapon]
+  p.drift+=pattern[(w.capacity-p.ammo-1)%pattern.length]*w.recoil
+  p.firedAt=g.time;p.report={x:p.x,z:p.z}
   p.kick = Math.min(0.1, p.kick + w.recoil);
 }
 function end(g, winner, reason) {
@@ -232,6 +235,7 @@ function advance(g, b, history, latency) {
     g.broken.push(j);g.events.push({type:"shatter",...pane})
   })
   for (const k of ["x", "y", "z"]) b[k] += d[k] * Math.min(f, 1);
+  if(!zone&&!b.pass&&distance(b,target)<4&&Math.abs(b.y-top)<2.2){b.pass=true;g.events.push({type:"near",id:b.id,x:b.x,z:b.z})}
   if (f === Infinity) return b.life < 0.55;
   g.events.push({
     type: zone ? "blood" : "dust",
@@ -252,7 +256,8 @@ function advance(g, b, history, latency) {
       if (zone === "Headshot") stat.headshots++;
       const flight = b.life - dt * (1 - f);
       const meters = Math.round(distance(b, b.origin));
-      g.replay = {
+      stat.longest=Math.max(stat.longest||0,meters)
+      g.replay = {damage:points,
         id: b.id,
         slot: b.slot,
         origin: b.origin,
