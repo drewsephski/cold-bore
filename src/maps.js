@@ -1,0 +1,80 @@
+// Distances in meters. Static geometry is shared by rendering, AI, and collision.
+export const vault = { x: 0, z: -26 },
+  exit = { x: 0, z: 30 };
+const roofs = [],
+  bank = [];
+function add(list, x, z, w, d, h, kind) {
+  list.push({ x, z, w, d, h, kind });
+}
+for (const s of [-1, 1]) {
+  const roof = (x, z, w, d, h, k) => add(roofs, s * x, s * z, w, d, h, k);
+  roof(0, 64, 52, 0.6, 0.84, "parapet");
+  roof(0, 91, 52, 0.6, 2.6, "wall");
+  for (const x of [-25.8, 25.8]) roof(x, 77.5, 0.5, 27, 1.2, "parapet");
+  roof(-12, 72, 6, 5, 3.8, "shed");
+  roof(16, 82, 6, 6, 4.1, "shed");
+  roof(6, 69, 3.4, 2, 1.96, "vent");
+  roof(-3, 76, 4, 2, 1.08, "crate");
+  roof(-19, 82, 4, 3, 2, "vent");
+  roof(12, 65, 3, 0.8, 1.8, "crate");
+  roof(-21, 66, 3, 1, 1.75, "crate");
+  roof(2, 87, 4, 1.5, 1.95, "vent");
+  roof(22, 72, 3, 3, 1.05, "crate");
+  // Cover along the bank's two side aisles, clear line down the middle
+  for (let z = -24; z <= 24; z += 8)
+    add(bank, s * 8, z, 1.6, 1.6, 12, "column");
+  for (const z of [-19, -5, 12, 22]) add(bank, s * 13, z, 3, 1.4, 1.85, "box");
+  for (const z of [-13, 6, 17])
+    add(bank, s * 4.8, z, 5.5, 1.4, 1.18, "counter");
+  add(bank, s * 10, -28, 11, 2, 4.5, "wall");
+  add(bank, s * 16, 0, 0.5, 68, 12, "marble");
+  add(bank, s * 11, 33, 10, 1, 12, "marble");
+}
+add(bank, 0, -31, 32, 1, 12, "marble");
+add(bank, 0, 33, 12, 1, 12, "glass");
+add(bank, 0, -29, 8, 2, 6, "vault");
+add(bank, 0, 0, 3.3, 2.2, 2.5, "monument");
+export const maps = {
+  duel: { name: "Northline", boxes: roofs },
+  heist: { name: "Meridian Bank", boxes: bank },
+};
+export function bounds(mode, side) {
+  if (mode === "heist") return [-15.3, 15.3, -29.8, 32];
+  return side === 0 ? [-25, 25, 64.75, 90.2] : [-25, 25, -90.2, -64.75];
+}
+export function blocked(boxes, x, z, margin = 0.36) {
+  return boxes.some(
+    (b) =>
+      Math.abs(b.x - x) < b.w / 2 + margin &&
+      Math.abs(b.z - z) < b.d / 2 + margin,
+  );
+}
+// Slab test on the finite segment. Return the entry fraction, or Infinity.
+export function intersect(a, d, b, pad = 0) {
+  let near = 0,
+    far = 1;
+  for (const [k, size] of [
+    ["x", "w"],
+    ["y", "h"],
+    ["z", "d"],
+  ]) {
+    const center = k === "y" ? (b.y ?? b.h / 2) : b[k],
+      r = b[size] * 0.5 + pad;
+    const p = center - a[k];
+    if (Math.abs(d[k]) < 1e-9) {
+      if (Math.abs(p) > r) return Infinity;
+      continue;
+    }
+    const u = (p - r) / d[k],
+      v = (p + r) / d[k];
+    near = Math.max(near, Math.min(u, v));
+    far = Math.min(far, Math.max(u, v));
+    if (near > far) return Infinity;
+  }
+  return near;
+}
+export function cover(mode, a, d, pad = 0) {
+  let f = Infinity;
+  for (const b of maps[mode].boxes) f = Math.min(f, intersect(a, d, b, pad));
+  return f;
+}

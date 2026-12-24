@@ -1,0 +1,253 @@
+import {
+  maps,
+  blocked,
+  cover,
+  intersect,
+  bounds,
+  vault,
+  exit,
+} from "./maps.js";
+export const dt = 1 / 60,
+  velocity = 785,
+  gravity = 9.81;
+export const clamp = (a, lo, hi) => Math.min(hi, Math.max(lo, a));
+export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+export const eye = (p) => (p.low ? 1.04 : 1.64);
+export const vec = (a, b) => ({ x: b.x - a.x, y: b.y - a.y, z: b.z - a.z });
+export function clean(i = {}) {
+  const axis = (k) => (Number.isFinite(i?.[k]) ? i[k] : 0);
+  const out = {
+    yaw: axis("yaw") % (2 * Math.PI),
+    pitch: clamp(axis("pitch"), -1.47, 1.47),
+    x: clamp(axis("x"), -1, 1),
+    z: clamp(axis("z"), -1, 1),
+  };
+  for (const k of ["scope", "fire", "run", "low", "reload", "use", "focus"])
+    out[k] = !!i?.[k];
+  return out;
+}
+export function newGame(mode = "duel", robber = 0) {
+  const g = {
+    mode,
+    robber,
+    round: 1,
+    scores: [0, 0],
+    time: 0,
+    phase: "ready",
+    timer: 3,
+    events: [],
+  };
+  spawn(g);
+  return g;
+}
+function spawn(g) {
+  const h = g.mode === "heist";
+  g.players = [0, 1].map((id) => {
+    const s = (h ? g.robber === id : id === 0) ? 1 : -1;
+    return {
+      id,
+      x: h ? 0 : s * (g.round % 2 ? 2 : -6),
+      z: s * (h ? 25 : 82),
+      yaw: s === 1 ? 0 : Math.PI,
+      pitch: 0,
+      low: false,
+      scope: 0,
+      stamina: 100,
+      hp: 100,
+      ammo: 5,
+      spare: 20,
+      cool: 0,
+      reload: 0,
+      speed: 0,
+      steady: false,
+      winded: false,
+      kick: 0,
+    };
+  });
+  Object.assign(g, {
+    loot: false,
+    progress: 0,
+    bullets: [],
+    timer: 3,
+    phase: "ready",
+    reason: "",
+    winner: -1,
+  });
+}
+export function aim(p, time) {
+  const a =
+    (0.00145 + 0.003 * (1 - p.stamina / 100) + p.speed * 0.0016) *
+    (p.low ? 0.68 : 1) *
+    (p.steady ? 0.11 : 1);
+  return {
+    yaw: p.yaw + Math.sin(1.73 * time) * a,
+    pitch: p.pitch + Math.cos(2.82 * time) * a * 0.64 + p.kick,
+  };
+}
+export function move(p, i, mode, carrying, delta) {
+  p.yaw = i.yaw;
+  p.pitch = i.pitch;
+  p.low = i.low;
+  const sprint = i.run && i.z > 0 && !p.low && !i.scope && !p.winded;
+  p.steady = i.focus && i.scope && !p.winded && !p.reload;
+  p.stamina = clamp(
+    p.stamina + delta * (sprint ? -16 : p.steady ? -21 : 10),
+    0,
+    100,
+  );
+  if (!p.stamina) p.winded = true;
+  if (p.stamina > 23) p.winded = false;
+  p.scope = i.scope && !p.reload ? p.scope + delta : 0;
+  const speed =
+    (sprint ? 6.1 : p.low ? 1.55 : i.scope ? 1.3 : 3.25) * (carrying ? 0.8 : 1);
+  const f = (speed * delta) / Math.max(1, Math.hypot(i.x, i.z)),
+    c = Math.cos(i.yaw),
+    s = Math.sin(i.yaw);
+  const [left, right, back, front] = bounds(mode, p.id);
+  const x = clamp(p.x + (i.x * c + i.z * s) * f, left, right),
+    z = clamp(p.z + (i.x * s - i.z * c) * f, back, front);
+  const old = { x: p.x, z: p.z };
+  if (!blocked(maps[mode].boxes, x, p.z)) p.x = x;
+  if (!blocked(maps[mode].boxes, p.x, z)) p.z = z;
+  p.speed = distance(p, old) / delta;
+}
+function weapons(g, p, i) {
+  p.kick *= Math.exp(-dt * 7);
+  p.cool = Math.max(0, p.cool - dt);
+  if (p.reload > 0) {
+    p.reload = Math.max(0, p.reload - dt);
+    if (!p.reload) {
+      const n = Math.min(p.spare, 5 - p.ammo);
+      p.ammo += n;
+      p.spare -= n;
+    }
+    return;
+  }
+  if (p.cool) return;
+  if (i.reload && p.ammo < 5 && p.spare) {
+    p.reload = 2.65;
+    p.scope = 0;
+    g.events.push({ type: "reload", id: p.id });
+    return;
+  }
+  if (!i.fire || !p.ammo) return;
+  const a = aim(p, g.time);
+  const spread = p.scope > 0.24 ? 0.00016 : 0.021;
+  const yaw = a.yaw + (Math.random() - 0.5) * spread,
+    pitch = a.pitch + (Math.random() - 0.5) * spread;
+  const v = velocity * Math.cos(pitch);
+  const shot = {
+    id: p.id,
+    x: p.x,
+    y: eye(p),
+    z: p.z,
+    vx: Math.sin(yaw) * v,
+    vy: Math.sin(pitch) * velocity,
+    vz: -Math.cos(yaw) * v,
+    life: 0,
+  };
+  g.bullets.push(shot);
+  g.events.push({ type: "fire", ...shot });
+  p.ammo--;
+  p.cool = 1.55;
+  p.kick = 0.045;
+}
+function end(g, winner, reason) {
+  g.phase = "result";
+  g.timer = 4;
+  g.reason = reason;
+  g.winner = winner;
+  if (winner >= 0) g.scores[winner]++;
+}
+function advance(g, b) {
+  const d = {
+    x: b.vx * dt,
+    y: b.vy * dt - gravity * dt * dt * 0.5,
+    z: b.vz * dt,
+  };
+  b.vy -= gravity * dt;
+  b.life += dt;
+  let f = cover(g.mode, b, d),
+    zone = "";
+  if (d.y < 0 && (g.mode === "heist" || Math.abs(b.z) > 64) && b.y + d.y < 0)
+    f = Math.min(f, -b.y / d.y);
+  const target = g.players[1 - b.id],
+    top = eye(target);
+  if (target.hp > 0)
+    for (const [name, y, w, h] of [
+      ["Headshot", top, 0.34, 0.36],
+      ["Chest", top - 0.46, 0.54, 0.56],
+      ["Leg", (top - 0.74) / 2, 0.48, top - 0.74],
+    ]) {
+      const t = intersect(b, d, { x: target.x, y, z: target.z, w, h, d: w });
+      if (t < f) {
+        f = t;
+        zone = name;
+      }
+    }
+  for (const k of ["x", "y", "z"]) b[k] += d[k] * Math.min(f, 1);
+  if (f === Infinity) return b.life < 0.55;
+  g.events.push({
+    type: zone ? "blood" : "dust",
+    x: b.x,
+    y: b.y,
+    z: b.z,
+    id: b.id,
+  });
+  if (zone) {
+    target.hp = Math.max(0, target.hp - (zone === "Leg" ? 65 : 100));
+    if (!target.hp) {
+      const meters = Math.round(distance(target, g.players[b.id]));
+      end(g, b.id, zone + "  /  " + meters + " m");
+    }
+  }
+  return false;
+}
+export function step(g, inputs) {
+  if (g.phase === "over") return;
+  g.time += dt;
+  g.timer -= dt;
+  if (g.phase !== "live") {
+    if (g.timer <= 0) {
+      if (g.phase === "ready") {
+        g.phase = "live";
+        g.timer = g.mode === "duel" ? 120 : 150;
+      } else if (Math.max(...g.scores) >= 3) {
+        g.phase = "over";
+      } else {
+        g.round++;
+        g.robber = 1 - g.robber;
+        spawn(g);
+      }
+    }
+    return;
+  }
+  for (const p of g.players) {
+    const i = inputs[p.id];
+    move(p, i, g.mode, g.loot && p.id === g.robber, dt);
+    weapons(g, p, i);
+  }
+  g.bullets = g.bullets.filter((b) => g.phase === "live" && advance(g, b));
+  if (g.phase !== "live") return;
+  if (g.mode === "heist") {
+    const p = g.players[g.robber],
+      target = g.loot ? exit : vault;
+    if (distance(p, target) < 2.65 && inputs[p.id].use && p.speed < 0.3) {
+      g.progress += dt / (g.loot ? 1.5 : 4);
+      if (g.progress >= 1) {
+        if (g.loot) end(g, g.robber, "Cash extracted");
+        else {
+          g.progress = 0;
+          g.loot = true;
+          g.events.push({ type: "alarm" });
+        }
+      }
+    } else g.progress = 0;
+  }
+  if (g.phase === "live" && g.timer <= 0)
+    end(
+      g,
+      g.mode === "heist" ? 1 - g.robber : -1,
+      g.mode === "heist" ? "Bank secured" : "Time expired",
+    );
+}

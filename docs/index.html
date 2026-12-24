@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a1011">
+<title>Cold Bore — 1v1 Sniper</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="world"></canvas>
+<canvas id="hud"></canvas>
+<main id="ui">
+<div id="art"></div>
+<div id="shading"></div>
+<svg width="0" height="0" style="position:absolute">
+<defs>
+<symbol id="cross" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11"/><path d="M16 0v11m0 10v11M0 16h11m10 0h11"/><circle cx="16" cy="16" r="1" fill="currentColor"/></symbol>
+<symbol id="bank" viewBox="0 0 32 32"><path d="M2 11 16 3l14 8H2Zm5 4v9m6-9v9m6-9v9m6-9v9M3 27h26M1 30h30"/></symbol>
+<symbol id="group" viewBox="0 0 32 32"><circle cx="11" cy="11" r="5"/><path d="M2 27v-2a7 7 0 0 1 7-7h4a7 7 0 0 1 7 7v2M20 6a5 5 0 0 1 0 10m3 3q7 0 7 8"/></symbol>
+<symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+<symbol id="muted" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/></symbol>
+<symbol id="settings" viewBox="0 0 24 24"><path d="M2 6h4m4 0h12M2 18h12m4 0h4M2 12h10m4 0h6"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="18" r="2"/><circle cx="14" cy="12" r="2"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></symbol>
+<symbol id="keys" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M7 15h10"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+</defs></svg>
+<header>
+<div class="mark"><svg width="42" height="36" viewBox="0 0 42 36" fill="currentColor"><path d="M1 32 18 3h7L8 32zm12 0L30 3h7L20 32zm12 0 9-15 7 15z"/></svg><span>CB &nbsp; / &nbsp; 01</span></div>
+<nav><button id="audio" aria-label="Toggle sound" title="Toggle sound"></button><button id="settingsBtn" aria-label="Settings" title="Settings"><svg><use href="#settings"/></svg></button><button id="full" aria-label="Fullscreen" title="Fullscreen"><svg><use href="#expand"/></svg></button></nav>
+</header>
+<section id="home">
+<div class="kicker"><i></i>TACTICAL SNIPER &nbsp; / &nbsp; 1V1</div>
+<h1 aria-label="Cold Bore"><svg viewBox="0 0 560 113" role="img">
+<defs><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".52" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="3" intercept="-1.2"/></feComponentTransfer><feComposite in2="SourceGraphic" operator="in"/><feBlend in2="SourceGraphic" mode="multiply"/></filter></defs>
+<text textLength="560" lengthAdjust="spacingAndGlyphs" x="-2" y="105" font-family="Arial, sans-serif" font-size="139" stroke="#f8f6ed" stroke-width="5" font-weight="1000" fill="#f8f6ed" style="filter:url(#grain)">COLD BORE</text></svg></h1>
+<div class="options">
+<button data-go="duel"><svg><use href="#cross"/></svg><div>Sniper duel<small>Face a bot across the rooftops</small></div><svg><use href="#arrow"/></svg></button>
+<button data-go="heist"><svg><use href="#bank"/></svg><div>Bank heist<small>Rob the vault or hunt the robber</small></div><svg><use href="#arrow"/></svg></button>
+<button data-go="online"><svg><use href="#group"/></svg><div>Private match<small>Host or join a friend online</small></div><svg><use href="#arrow"/></svg></button>
+</div>
+</section>
+<section id="panel" hidden></section>
+<footer><button id="help"><svg><use href="#keys"/></svg>Controls</button><div id="record"></div><span>V 0.1.0</span></footer>
+</main>
+<div id="notice" role="status"></div>
+<script src="game.js"></script>
+</body></html>

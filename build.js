@@ -1,0 +1,44 @@
+import { mkdir, writeFile, copyFile } from "node:fs/promises";
+const build = await Bun.build({
+  entrypoints: ["src/main.js"],
+  target: "browser",
+  format: "iife",
+  minify: true,
+});
+if (!build.success) throw new AggregateError(build.logs);
+const js = await build.outputs[0].text();
+const html = await Bun.file("index.html").text();
+const css = await Bun.file("style.css").text();
+const lic = await Bun.file("node_modules/three/LICENSE").text();
+await mkdir("docs", { recursive: true });
+await writeFile("docs/index.html", html);
+await writeFile("docs/style.css", css);
+await writeFile("docs/game.js", "/* Three.js\n" + lic + "*/\n" + js);
+for (const f of ["field.mp3", "cover.webp"])
+  await copyFile("assets/" + f, "docs/" + f);
+await mkdir("dist", { recursive: true });
+const encode = async (name, type) =>
+  "data:" +
+  type +
+  ";base64," +
+  Buffer.from(await Bun.file("assets/" + name).arrayBuffer()).toString(
+    "base64",
+  );
+const awaitCover = await encode("cover.webp", "image/webp");
+const offline = html.replace(
+  '<link rel="stylesheet" href="style.css">',
+  () => "<style>" + css.replace("cover.webp", awaitCover) + "</style>",
+);
+function inline() {
+  return offline.replace(
+    '<script src="game.js"></script>',
+    () =>
+      "<script>/*" +
+      lic +
+      "*/\n" +
+      js.replaceAll("field.mp3", sound).replaceAll("</script", "<\\/script") +
+      "</script>",
+  );
+}
+const sound = await encode("field.mp3", "audio/mpeg");
+await writeFile("dist/Cold-Bore.html", inline());
