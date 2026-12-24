@@ -4,6 +4,7 @@
   },
   "devDependencies": {
     "bun": "^1.4.0",
+    "playwright-core": "^1.66.1",
     "prettier": "^3.10.3"
   },
   "name": "cold-bore",

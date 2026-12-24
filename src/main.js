@@ -1174,6 +1174,9 @@ function frame(now) {
     delta,
     replays && !skip,
   );
+  const description = `${game.mode === "heist" ? "Bank heist" : "Sniper duel"}, round ${game.round}, ${game.phase}, ${weapons[p.weapon].name}, ${p.ammo} rounds, ${p.hp} health`;
+  if (canvas.getAttribute("aria-label") !== description)
+    canvas.setAttribute("aria-label", description);
   if (game.phase === "over") finish();
 }
 soundIcon();

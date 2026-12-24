@@ -28,3 +28,16 @@ jobs:
         env:
           PAIR: ${{ github.run_id }}-${{ github.run_attempt }}
           SEAT: ${{ matrix.seat }}
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: |
+          python3 -m http.server 5050 --bind 127.0.0.1 --directory docs &
+          trap 'kill $!' EXIT
+          node scripts/browser.mjs
