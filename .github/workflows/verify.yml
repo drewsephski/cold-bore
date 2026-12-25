@@ -6,6 +6,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
+      - uses: actions/checkout@v5
       - run: |
           mkdir scans
           python3 - <<'PY'
@@ -17,18 +18,14 @@ jobs:
             doc=get(site).decode()
             url=next((html.unescape(s) for s in re.findall(r'https://[^"<>\s\\]+?\.glb',doc) if "army-soldier" in s),None)
             print('model:',url,re.findall(r'.{0,60}\.glb.{0,15}',doc)[:4])
-            if url and (u.urlparse(url).hostname or '').endswith('.mint.gg'):
+            if url and (u.urlparse(url).hostname or '')=='mint.gg':
               data=get(url)
               if data.startswith(b'glTF'):open('scans/ranger.glb','wb').write(data)
           except Exception as e:print('model',e)
-          for name in ['snow_01','snow_02','concrete_wall_007']:
-            for suffix in ['diff','nor_gl','rough']:
-              file=name+'_'+suffix+'_1k.jpg'
-              try:
-                data=get('https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/'+name+'/'+file)
-                if data[:2]==b'\xff\xd8':open('scans/'+file,'wb').write(data)
-              except Exception as e:print(file,e)
+
           PY
+          gzip -dc assets/kit.glb.gz >/tmp/kit.glb
+          npx -y gltfpack@0.25.0 -i /tmp/kit.glb -o scans/kit-opt.glb -cc -kn -km -ke -noq || true
           ls -lh scans
       - uses: actions/upload-artifact@v4
         with:
