@@ -1,16 +1,16 @@
-// Each room has its own two sockets. Only the clients hold the invite key.
+// Each room has one host and up to three guest sockets. Only the clients hold the invite key.
 export default {
   fetch(req, env) {
     const { pathname } = new URL(req.url);
-    if (pathname === "/") return new Response("Cold Bore relay v3");
+    if (pathname === "/") return new Response("Cold Bore relay v4");
     if (
       req.headers.get("Origin") !== "https://drewsephski.github.io" ||
-      !/^\/cb3-[0-9a-f]{64}\/[hg]$/.test(pathname)
+      !/^\/cb3-[0-9a-f]{64}\/(?:squad\/)?[hg]$/.test(pathname)
     )
       return new Response("Forbidden", { status: 403 });
     if (req.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return new Response("Upgrade required", { status: 426 });
-    return env.ROOMS.get(env.ROOMS.idFromName(pathname.split("/")[1])).fetch(
+    return env.ROOMS.get(env.ROOMS.idFromName(pathname.slice(0, -2))).fetch(
       req,
     );
   },
@@ -22,7 +22,9 @@ export class Room {
   }
   fetch(req) {
     const tag = new URL(req.url).pathname.at(-1);
-    if (this.ctx.getWebSockets(tag).length)
+    const capacity =
+      tag === "g" && new URL(req.url).pathname.endsWith("/squad/g") ? 3 : 1;
+    if (this.ctx.getWebSockets(tag).length >= capacity)
       return new Response("Full", { status: 409 });
     const [client, socket] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(socket, [tag]);

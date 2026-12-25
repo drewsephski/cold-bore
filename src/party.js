@@ -1,6 +1,6 @@
 // One encrypted downstream broadcast per simulation update. Guests publish
 // only controls and lobby choices. No host credentials or player accounts.
-import { subscribe } from "./mqtt.js";
+import { subscribe, privateRelay } from "./mqtt.js";
 import { envelope } from "./rooms.js";
 import { code } from "./net.js";
 import { alias } from "./protocol.js";
@@ -66,6 +66,7 @@ export function party(invite, name, settings, ui) {
     }
   }
   function announce() {
+    if (!connected()) return;
     if (host) {
       send({ kind: "list", seats, settings, config });
       if (!config) report();
@@ -222,9 +223,18 @@ export function party(invite, name, settings, ui) {
   }
   function dial() {
     if (stopped) return;
-    const s = (socket = new WebSocket(endpoint, "mqtt"));
+    const dedicated = endpoint.endsWith(".workers.dev");
+    const s = (socket = dedicated
+      ? new WebSocket(
+          endpoint +
+            "/" +
+            box.topic.split(":")[1] +
+            "/squad/" +
+            (host ? "h" : "g"),
+        )
+      : new WebSocket(endpoint, "mqtt"));
     const abort = setTimeout(() => s.close(), 6500);
-    bus = subscribe(
+    bus = (dedicated ? privateRelay : subscribe)(
       s,
       box.topic,
       host,

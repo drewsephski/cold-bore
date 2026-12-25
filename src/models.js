@@ -64,6 +64,39 @@ export function cylinder(parent, col, x, y, z, r, length, axial = true) {
   if (axial) m.rotation.x = Math.PI / 2;
   return m;
 }
+// Batch only rigid siblings with identical geometry and materials. The bolt,
+// magazine, skeleton and support hand keep their own animation transforms.
+function batch(group, exclude = []) {
+  const buckets = new Map();
+  for (const part of group.children) {
+    if (
+      !part.isMesh ||
+      part.isInstancedMesh ||
+      part.isSkinnedMesh ||
+      exclude.includes(part)
+    )
+      continue;
+    const key = part.geometry.id + "/" + part.material.id;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(part);
+  }
+  for (const parts of buckets.values()) {
+    if (parts.length < 2) continue;
+    const first = parts[0];
+    const copies = new T.InstancedMesh(
+      first.geometry,
+      first.material,
+      parts.length,
+    );
+    parts.forEach((mesh, i) => {
+      mesh.updateMatrix();
+      copies.setMatrixAt(i, mesh.matrix);
+      group.remove(mesh);
+    });
+    group.add(copies);
+  }
+  return group;
+}
 export function gun(arms = true) {
   const rifle = new T.Group();
   const body = 0x52574b,
@@ -179,7 +212,7 @@ export function gun(arms = true) {
         round,
       );
   }
-  return rifle;
+  return batch(rifle, [rifle.userData.mag]);
 }
 // Each model's local -Z axis points toward the muzzle. The optic center is
 // recorded for a continuous shoulder-to-sight camera transition.
@@ -335,7 +368,7 @@ export function firearm(slot, arms = true) {
       if (s < 0) hands(root, start);
     }
   }
-  return root;
+  return batch(root);
 }
 function hands(root, start) {
   const support = new T.Group();
@@ -475,6 +508,8 @@ export function soldier() {
   }
   for (let j = -3; j <= 3; j++)
     part(upper, 0x43483f, j * 0.021, 1.56, -0.198, 0.012, 0.042, 0.031);
+  batch(upper, [bag]);
+  batch(rig, [flame]);
   const shadow = new T.Mesh(
     new T.CircleGeometry(0.48, 22),
     new T.MeshBasicMaterial({

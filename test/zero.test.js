@@ -134,3 +134,24 @@ test("Cloudflare room isolates destination and rejects oversize frames", () => {
   room.webSocketMessage(ws, "x".repeat(64001));
   assert.equal(closed, 1008);
 });
+test("dedicated squad broadcaster routes guest messages only to the host and host messages to all guests", () => {
+  const sent = [];
+  const sockets = (k) =>
+    Array.from({ length: k === "h" ? 1 : 3 }, (_, i) => ({
+      readyState: 1,
+      send: (m) => sent.push([k, i, m]),
+    }));
+  const room = new Room({ getWebSockets: sockets });
+  room.webSocketMessage({ deserializeAttachment: () => "g" }, "input");
+  room.webSocketMessage({ deserializeAttachment: () => "h" }, "snapshot");
+  assert.deepEqual(sent, [
+    ["h", 0, "input"],
+    ["g", 0, "snapshot"],
+    ["g", 1, "snapshot"],
+    ["g", 2, "snapshot"],
+  ]);
+  assert.equal(
+    room.fetch({ url: "https://example.org/test/squad/g" }).status,
+    409,
+  );
+});
