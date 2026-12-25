@@ -11,6 +11,9 @@ export class Motion {
     this.time = -1;
     this.frames = [];
     this.previous = null;
+    this.delay = 65;
+    this.jitter = 0;
+    this.interval = 50;
   }
   draw(g, id, input, delta, now, rtt) {
     if (g.phase !== "live" || !g.players[id].hp) {
@@ -22,6 +25,16 @@ export class Motion {
       this.round = g.round;
     }
     if (g.time !== this.time) {
+      const last = this.frames.at(-1);
+      if (last) {
+        const gap = now - last.t;
+        const expected = clamp((g.time - this.time) * 1000, 16, 95);
+        this.interval += (expected - this.interval) * 0.12;
+        this.jitter +=
+          (Math.min(120, Math.abs(gap - expected)) - this.jitter) * 0.18;
+        const target = clamp(this.interval + 12 + 2 * this.jitter, 50, 115);
+        this.delay += clamp(target - this.delay, -1, 6);
+      }
       this.time = g.time;
       this.frames.push({ t: now, players: g.players });
       if (this.frames.length > 8) this.frames.shift();
@@ -57,7 +70,7 @@ export class Motion {
         me[k] += (est[k] - me[k]) * Math.exp(-delta * 14);
     }
     this.previous = me;
-    const renderAt = now - 65;
+    const renderAt = now - this.delay;
     while (this.frames.length > 2 && this.frames[1].t < renderAt)
       this.frames.shift();
     const [a, b = a] = this.frames,
@@ -66,7 +79,8 @@ export class Motion {
       if (j === id) return me;
       const older = a.players[j],
         newer = b.players[j];
-      if (older.life !== newer.life || p.hp === 0) return p;
+      if (older.life !== newer.life || newer.life !== p.life || p.hp === 0)
+        return p;
       const foe = { ...newer };
       for (const k of ["x", "z", "walk", "pitch", "lean"])
         foe[k] = older[k] + (newer[k] - older[k]) * f;

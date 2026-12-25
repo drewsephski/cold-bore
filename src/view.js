@@ -35,6 +35,7 @@ export class View {
       powerPreference: "high-performance",
     });
     this.renderer.autoClear = false;
+    this.renderer.info.autoReset = false;
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     this.lens = new Lens();
@@ -126,6 +127,8 @@ export class View {
     this.zoomIndex = settings.zoomIndex ?? 1;
     this.reticle = settings.reticle ?? 0;
     this.metrics = settings.metrics;
+    this.large = settings.large;
+    this.reduced = settings.reduced;
     this.cycle = settings.cycle;
     this.pacing = new Pacing(this.quality);
     this.limit = this.pacing.cap;
@@ -228,6 +231,7 @@ export class View {
     }
   }
   draw(g, id, input, delta, showReplay = true) {
+    this.renderer.info.reset();
     const p = g.players[id],
       q = g.players[this.attacker] ?? g.players[id ? 0 : 1],
       w = innerWidth,
@@ -294,7 +298,7 @@ export class View {
       z,
     );
     cam.updateProjectionMatrix();
-    const bob = Math.min(1, p.speed / 3) * (1 - z);
+    const bob = Math.min(1, p.speed / 3) * (1 - z) * (this.reduced ? 0.2 : 1);
     cam.position.set(p.x, eye(p), p.z);
     cam.rotation.set(
       a.pitch - (p.hp ? 0 : 0.18),
@@ -471,7 +475,7 @@ export class View {
         side = p.weapon === 1 ? 0.152 : 0.228;
       const rise = p.weapon === 1 ? 0.226 : 0.29;
       const depth = p.weapon === 1 ? 0.372 : 0.41;
-      const sway = Math.sin(p.walk) * 0.011 * bob;
+      const sway = Math.sin(p.walk) * 0.011 * bob * (this.reduced ? 0.2 : 1);
 
       gun.position.set(
         side * (1 - z) + sway - this.inertia * (1 - z) + show * 0.04,
@@ -518,6 +522,7 @@ export class View {
       ctx.fillStyle = color;
       ctx.fillRect(x, y, width, height);
     };
+    const fontScale = this.large ? 1.14 : 1;
     function text(
       s,
       x,
@@ -529,7 +534,7 @@ export class View {
     ) {
       ctx.fillStyle = color;
       ctx.textAlign = align;
-      ctx.font = "bold " + size + "px " + font;
+      ctx.font = "bold " + size * fontScale + "px " + font;
       ctx.fillText(s, x, y);
     }
     function line(x, y, a, b, c, l = 1) {

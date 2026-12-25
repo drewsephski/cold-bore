@@ -1,3 +1,5 @@
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { fit, sierra } from "./sierra.js";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
@@ -11,15 +13,30 @@ export let fieldKit;
 export const tiles = [];
 export async function preload() {
   const loader = new T.TextureLoader();
-  const textures = ["tile0.webp", "tile1.webp", "tile2.webp", "tile3.webp"];
+  const textures = [
+    "snow_01_diff.webp",
+    "tile1.webp",
+    "tile2.webp",
+    "tile3.webp",
+    "snow_01_nor_gl.webp",
+    "snow_01_rough.webp",
+    "snow_02_diff.webp",
+    "concrete_wall_007_diff.webp",
+    "concrete_wall_007_nor_gl.webp",
+    "concrete_wall_007_rough.webp",
+  ];
+  const model = sierra().catch((e) => {
+    console.warn("Operator fallback", e);
+    return null;
+  });
   const maps = textures.map(async (url, i) => {
     const m = await loader.loadAsync(url);
-    m.colorSpace = T.SRGBColorSpace;
+    m.colorSpace = [4, 5, 8, 9].includes(i) ? T.NoColorSpace : T.SRGBColorSpace;
     m.wrapS = m.wrapT = T.MirroredRepeatWrapping;
     m.anisotropy = 4;
     tiles[i] = m;
   });
-  const file = await fetch("kit.glb.gz", {
+  const file = await fetch("kit06.glb.gz", {
     signal: AbortSignal.timeout(12000),
   });
   if (!file.ok) throw Error("Missing kit");
@@ -28,7 +45,9 @@ export async function preload() {
     data = await new Response(
       new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip")),
     ).arrayBuffer();
-  const { scene } = await new GLTFLoader().parseAsync(data, "");
+  const { scene } = await new GLTFLoader()
+    .setMeshoptDecoder(MeshoptDecoder)
+    .parseAsync(data, "");
   await Promise.all(maps);
   const mats = new Map();
   scene.traverse((o) => {
@@ -75,6 +94,11 @@ export async function preload() {
     o.material = mats.get(key);
     o.frustumCulled = !o.isSkinnedMesh;
   });
+  const recruit = await model;
+  if (recruit) {
+    fit(recruit, scene.getObjectByName("RangerRig"));
+    document.body.dataset.operator = "sierra";
+  }
   fieldKit = scene;
   return scene;
 }

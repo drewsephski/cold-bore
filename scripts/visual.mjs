@@ -28,8 +28,31 @@ try {
   await p
     .locator('body[data-kit="full"]')
     .waitFor({ state: "attached", timeout: 17000 });
+  await shot("home");
+  assert.equal(await p.locator("body").getAttribute("data-operator"), "sierra");
+  assert.equal(await p.locator("select").count(), 0);
+  await click("#locker");
+  await click("#nextGun");
+  await click("#nextGun");
+  await shot("armory");
+  await click("#back");
+  await click("[data-go=duel]");
+  await shot("maps");
+  await click("#rules .trigger");
+  await p.keyboard.press("ArrowDown");
+  await p.keyboard.press("Enter");
+  assert.equal(await p.locator("#rules").getAttribute("data-index"), "1");
+  await click("#back");
   await click("#settingsBtn");
-  await p.locator("#quality").selectOption({ index: 2 });
+  await click('#quality [data-opt="2"]');
+  await shot("settings");
+  await click('[data-page="Controls"]');
+  await click('#device [data-opt="1"]');
+  await click('[data-page="Graphics"]');
+  await click("#benchmark");
+  await p.locator("#applyPreset").waitFor({ timeout: 100000 });
+  await shot("results");
+  await click("#back");
   await click("#back");
   await click("#career");
   await shot("operator");

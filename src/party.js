@@ -343,6 +343,19 @@ export function party(invite, name, settings, ui) {
     get ping() {
       return lastEcho;
     },
+    partner(index) {
+      if (
+        !host ||
+        config ||
+        settings.format !== 1 ||
+        ![1, 3].includes(index) ||
+        !seats[2] ||
+        !seats[index]
+      )
+        return;
+      [seats[index], seats[2]] = [seats[2], seats[index]];
+      back();
+    },
     vote(v) {
       self.vote = v;
       if (host) check();

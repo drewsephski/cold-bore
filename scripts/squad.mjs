@@ -36,10 +36,12 @@ try {
   await h.goto(base);
   await h.getByRole("button", { name: /private match/i }).click();
   await h.locator("#callsign").fill("Host");
-  for (const k of ["format", "rules", "stage"])
+  for (const k of ["format", "rules", "stage"]) {
+    if (k === "rules") await h.locator("#rules .trigger").click();
     await h
-      .locator("#" + k)
-      .selectOption({ index: k === "stage" ? 3 : format });
+      .locator("#" + k + ' [data-opt="' + (k === "stage" ? 3 : format) + '"]')
+      .click();
+  }
   await h.locator("#go").click();
   await h.locator("#share").click();
   const link = await h.evaluate(() => navigator.clipboard.readText());
@@ -62,6 +64,20 @@ try {
     ),
   );
   console.log("All " + count + " seats joined from clipboard invite");
+  if (format === 1) {
+    const next = await h.locator(".seat span").nth(1).textContent();
+    await h.locator(".seat .key").first().click();
+    await Promise.all(
+      pages.map((p) =>
+        p
+          .locator(".seat span")
+          .nth(2)
+          .filter({ hasText: next.split("·").at(-1).trim() })
+          .waitFor(),
+      ),
+    );
+    console.log("Host changed teams, all browsers agree");
+  }
   if (format === 0) {
     const p = guests[0];
     await p.locator("#warmup").click();
