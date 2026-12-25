@@ -1,3 +1,4 @@
+import { resort, altitude, valleyIntersection } from "./resort.js";
 // Distances in meters. Static geometry is shared by rendering, AI, and collision.
 export const vault = { x: 0, z: -26 },
   exit = { x: 0, z: 30 };
@@ -66,13 +67,15 @@ const sets = sectors.map((extras) => [
   ],
 ]);
 export function solids(map = 0, wings = false) {
+  if (map === 3) return resort;
   return sets[map][+wings];
 }
 export const maps = {
   duel: { name: "Northline", boxes: roofs },
   heist: { name: "Meridian Bank", boxes: bank },
 };
-export function bounds(mode, side) {
+export function bounds(mode, side, map) {
+  if (mode === "duel" && map === 3) return [-89, 89, -89, 89];
   if (mode === "heist") return [-15.3, 15.3, -29.8, 32];
   if (side === 2) return [64.75, 90.2, -25, 25];
   if (side === 3) return [-90.2, -64.75, -25, 25];
@@ -81,6 +84,7 @@ export function bounds(mode, side) {
 export function blocked(boxes, x, z, margin = 0.36) {
   return boxes.some(
     (b) =>
+      !(b.base > 2) &&
       Math.abs(b.x - x) < b.w / 2 + margin &&
       Math.abs(b.z - z) < b.d / 2 + margin,
   );
@@ -96,6 +100,7 @@ export function intersect(a, d, b, pad = 0) {
   ]) {
     const base =
       k === "y" &&
+      b.base === undefined &&
       Math.abs(b.x) < 30 &&
       b.kind &&
       b.z >= -35 &&
@@ -118,7 +123,7 @@ export function intersect(a, d, b, pad = 0) {
   return near;
 }
 export function cover(mode, a, d, pad = 0, g) {
-  let f = Infinity;
+  let f = g?.map === 3 && !pad ? valleyIntersection(a, d) : Infinity;
   for (const b of mode === "heist" ? bank : solids(g?.map, g?.format === 2))
     f = Math.min(f, intersect(a, d, b, pad));
   if (mode === "heist" && !pad) {
@@ -133,7 +138,8 @@ export function cover(mode, a, d, pad = 0, g) {
 }
 
 // Broad steps to the lower vault, and two raised galleries with ramps.
-export function floorY(x, z) {
+export function floorY(x, z, map) {
+  if (map === 3) return altitude(x, z);
   if (Math.abs(x) > 40) return 0;
   if (z < -19 && z > -40) return Math.max(-2.4, (z + 19) * 0.4);
   if (Math.abs(x) > 10.5 && Math.abs(z) < 14)

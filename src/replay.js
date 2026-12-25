@@ -75,7 +75,7 @@ export class Director {
       const p = r.shooter;
       const focus = new T.Vector3(
         p.x,
-        floorY(p.x, p.z) + (p.low ? 0.93 : 1.45),
+        floorY(p.x, p.z, g.map) + (p.low ? 0.93 : 1.45),
         p.z,
       );
       const arm = axis
@@ -111,7 +111,7 @@ export class Director {
     const limit = cover(g.mode, v, arm, 0, g);
     cam.position.copy(v).addScaledVector(arm, Math.min(1, limit * 0.88));
     cam.position.y = Math.max(
-      floorY(cam.position.x, cam.position.z) + 0.24,
+      floorY(cam.position.x, cam.position.z, g.map) + 0.24,
       cam.position.y,
     );
     const focus = v.clone().addScaledVector(axis, 1.55 * (1 - close));

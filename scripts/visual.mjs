@@ -25,7 +25,9 @@ const shot = async (name) => {
 };
 try {
   await p.goto(process.env.GAME || "http://localhost:5050/");
-  await p.locator('body[data-kit="full"]').waitFor({ timeout: 17000 });
+  await p
+    .locator('body[data-kit="full"]')
+    .waitFor({ state: "attached", timeout: 17000 });
   await click("#career");
   await shot("operator");
   await click("#back");

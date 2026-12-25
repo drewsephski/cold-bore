@@ -117,6 +117,7 @@ export class View {
     this.lastYaw = null;
     this.inertia = 0;
     for (const o of this.flying) o.removeFromParent();
+    this.map = map;
     this.scene = this.levels[mode + map + wings] ??= arena(mode, map, wings);
     this.flying = [];
     this.tape = new Tape();
@@ -160,7 +161,7 @@ export class View {
       0.05,
     );
     if (e.type === "blood") {
-      mark.position.y = floorY(e.x, e.z) + 0.058;
+      mark.position.y = floorY(e.x, e.z, this.map) + 0.058;
       mark.scale.set(0.31, 0.003, 0.15);
       mark.rotation.y = Math.random() * 6;
     }
@@ -313,7 +314,7 @@ export class View {
       a.v.y -= delta * 9.81;
       o.position.addScaledVector(a.v, delta);
       o.rotation.x += delta * (a.shell ? 29 : 4);
-      const ground = floorY(o.position.x, o.position.z);
+      const ground = floorY(o.position.x, o.position.z, g.map);
       if (a.shell && o.position.y < ground + 0.065 && a.v.y < 0) {
         a.v.y *= -0.37;
         o.position.y = ground + 0.065;

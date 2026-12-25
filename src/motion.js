@@ -87,7 +87,9 @@ export class History {
       this.round = g.round;
       this.poses = [];
     }
-    this.poses.push(g.players.map(({ x, z, low }) => ({ x, z, low })));
+    this.poses.push(
+      g.players.map(({ x, z, low, map }) => ({ x, z, low, map })),
+    );
     if (this.poses.length > 16) this.poses.shift();
   }
   lookup(id, ms) {

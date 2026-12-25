@@ -1,3 +1,4 @@
+import { windows } from "./resort.js";
 import { team, setup } from "./rules.js";
 import {
   weapons as kit,
@@ -26,7 +27,7 @@ export const dt = 1 / 60,
   gravity = 9.81;
 export const clamp = (a, lo, hi) => Math.min(hi, Math.max(lo, a));
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-export const eye = (p) => floorY(p.x, p.z) + (p.low ? 1.04 : 1.64);
+export const eye = (p) => floorY(p.x, p.z, p.map) + (p.low ? 1.04 : 1.64);
 export const vec = (a, b) => ({ x: b.x - a.x, y: b.y - a.y, z: b.z - a.z });
 export function clean(i = {}) {
   const axis = (k) => (Number.isFinite(i?.[k]) ? i[k] : 0);
@@ -107,6 +108,7 @@ function player(g, id, life = 0) {
   return {
     id,
     deck,
+    map: g.map,
     life,
     shield: life ? 1.35 : 0,
     x: h ? 0 : s * (deck >= 2 ? 82 : lane),
@@ -174,7 +176,7 @@ export function move(p, i, mode, carrying, delta, g) {
   const f = (speed * delta) / Math.max(1, Math.hypot(i.x, i.z)),
     c = Math.cos(i.yaw),
     s = Math.sin(i.yaw);
-  const [left, right, back, front] = bounds(mode, p.deck ?? p.id);
+  const [left, right, back, front] = bounds(mode, p.deck ?? p.id, g?.map);
   const x = clamp(p.x + (i.x * c + i.z * s) * f, left, right),
     z = clamp(p.z + (i.x * s - i.z * c) * f, back, front);
   const old = { x: p.x, z: p.z };
@@ -301,9 +303,9 @@ function advance(g, b, history, latency) {
       ["Chest", top - 0.46, 0.54, 0.56],
       [
         "Leg",
-        (top + floorY(pose.x, pose.z) - 0.74) / 2,
+        (top + floorY(pose.x, pose.z, g.map) - 0.74) / 2,
         0.48,
-        top - floorY(pose.x, pose.z) - 0.74,
+        top - floorY(pose.x, pose.z, g.map) - 0.74,
       ],
     ]) {
       const t = intersect(b, d, { x: pose.x, y, z: pose.z, w, h, d: w });
@@ -314,8 +316,8 @@ function advance(g, b, history, latency) {
       }
     }
   }
-  if (g.mode === "heist")
-    panels.forEach((pane, j) => {
+  if (g.mode === "heist" || g.map === 3)
+    (g.map === 3 ? windows : panels).forEach((pane, j) => {
       if (g.broken.includes(j) || intersect(b, d, pane) >= f) return;
       g.broken.push(j);
       g.events.push({ type: "shatter", ...pane });

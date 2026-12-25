@@ -37,7 +37,9 @@ try {
   await h.getByRole("button", { name: /private match/i }).click();
   await h.locator("#callsign").fill("Host");
   for (const k of ["format", "rules", "stage"])
-    await h.locator("#" + k).selectOption({ index: format });
+    await h
+      .locator("#" + k)
+      .selectOption({ index: k === "stage" ? 3 : format });
   await h.locator("#go").click();
   await h.locator("#share").click();
   const link = await h.evaluate(() => navigator.clipboard.readText());

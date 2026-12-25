@@ -1,3 +1,4 @@
+import { deadfall } from "./deadfall.js";
 import { ambience } from "./environment.js";
 import { detail } from "./detail.js";
 import * as T from "three";
@@ -48,6 +49,7 @@ function label(scene, str, x, y, z, w, h, back = false, color = "#fff3c3") {
   scene.add(plane);
 }
 export function arena(mode, map = 0, wings = false) {
+  if (mode === "duel" && map === 3) return deadfall(rng(981), label);
   const h = mode === "heist",
     scene = new T.Scene(),
     rand = rng(7281),

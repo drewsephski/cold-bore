@@ -19,6 +19,7 @@ const taps = new Trigger();
 import { party, voted } from "./party.js";
 import {
   formats,
+  validMap,
   mapsList,
   rules,
   limit,
@@ -349,7 +350,7 @@ const select = (name, label, opts, v) =>
     )
     .join("") +
   "</select></label>";
-let selection = { format: 0, rule: 0, map: 0 },
+let selection = { format: 0, rule: 0, map: 3 },
   matchOptions,
   remote = [],
   expiry = [],
@@ -376,7 +377,7 @@ function practice() {
   mode = "duel";
   if (!prepare()) return;
   id = 0;
-  matchOptions = setup(0, 1, 0, ["You", "Target"]);
+  matchOptions = setup(0, 1, selection.map, ["You", "Target"]);
   begin();
   game.range = true;
   game.goal = Infinity;
@@ -549,7 +550,7 @@ function configure(which) {
     "<p>" +
       (h
         ? "Rob the vault and extract with E, or stop the robber. Eliminations win the round. Switch weapons with 1–4."
-        : "Find the glint on the opposite roof. Stay scoped to line up a shot, but your lens can give you away. Pick your rules and arena below.") +
+        : "Deadfall opens the valley for flanking. Watch for scope glint. Press V to change magnification and B to change reticle.") +
       "</p>" +
       (h ? select("role", "Open as", ["Robber", "Hunter"], role) : "") +
       select(
@@ -786,7 +787,7 @@ function message(m) {
     if (m.type === "setup" && !game) {
       mode = m.mode === "heist" ? "heist" : "duel";
       role = m.role === 1 ? 1 : 0;
-      if (mode === "duel" && valid(m.options?.rule) && valid(m.options?.map))
+      if (mode === "duel" && valid(m.options?.rule) && validMap(m.options?.map))
         matchOptions = setup(0, m.options.rule, m.options.map, [
           rival,
           alias(callsign),

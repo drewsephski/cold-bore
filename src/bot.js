@@ -4,6 +4,7 @@ import {
   doors,
   vault,
   exit,
+  floorY,
   bounds,
   blocked,
   maps,
@@ -13,12 +14,16 @@ import { dt, eye, distance, clean, velocity, gravity, vec } from "./game.js";
 
 // Walk a coarse grid, then skip any nodes we can reach in a straight line.
 export function path(mode, from, to, g) {
-  const [l, r, b, f] = bounds(mode, 1);
+  const [l, r, b, f] = bounds(mode, 1, g?.map);
   const walk = (a, t) =>
     cover(
       mode,
-      { ...a, y: 0.5 },
-      { x: t.x - a.x, y: 0, z: t.z - a.z },
+      { ...a, y: (g?.map === 3 ? floorY(a.x, a.z, 3) : 0) + 0.5 },
+      {
+        x: t.x - a.x,
+        y: g?.map === 3 ? floorY(t.x, t.z, 3) - floorY(a.x, a.z, 3) : 0,
+        z: t.z - a.z,
+      },
       0.41,
       g,
     ) === Infinity;
@@ -272,19 +277,28 @@ export function bot(level = 1, personality = 3) {
     if (!goal || distance(p, goal) < 0.7 || plan < 0) {
       if (!h) {
         const points =
-          style === 2
+          g.map === 3
             ? [
-                [3, -78],
-                [-7, -80],
-                [10, -84],
+                [3, -61],
+                [14, -69],
+                [19, -62],
+                [-12, -58],
+                [3, -38],
+                [-5, -26],
               ]
-            : [
-                [14, -73],
-                [-9, -77],
-                [-17, -68],
-                [2, -79],
-                [8, -66],
-              ];
+            : style === 2
+              ? [
+                  [3, -78],
+                  [-7, -80],
+                  [10, -84],
+                ]
+              : [
+                  [14, -73],
+                  [-9, -77],
+                  [-17, -68],
+                  [2, -79],
+                  [8, -66],
+                ];
         const [x, z] = points[Math.floor(Math.random() * points.length)];
         goal = { x, z };
       } else if (attack) goal = target;

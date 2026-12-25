@@ -4,12 +4,12 @@ import { subscribe, privateRelay } from "./mqtt.js";
 import { envelope } from "./rooms.js";
 import { code } from "./net.js";
 import { alias } from "./protocol.js";
-import { valid, minimum, limit, setup } from "./rules.js";
+import { validMap, mapsList, valid, minimum, limit, setup } from "./rules.js";
 import { endpoint } from "./endpoint.js";
 
 export function voted(players, fallback) {
-  const tally = [0, 0, 0];
-  for (const p of players) if (valid(p.vote)) tally[p.vote]++;
+  const tally = mapsList.map(() => 0);
+  for (const p of players) if (validMap(p.vote)) tally[p.vote]++;
   return tally[fallback] === Math.max(...tally)
     ? fallback
     : tally.indexOf(Math.max(...tally));
@@ -169,7 +169,7 @@ export function party(invite, name, settings, ui) {
         send({ kind: "echo", to: m.uid, t: m.echo });
         if (!config && epoch === m.epoch) {
           seats[id].ready = m.ready === true;
-          seats[id].vote = valid(m.vote) ? m.vote : null;
+          seats[id].vote = validMap(m.vote) ? m.vote : null;
         }
         check();
       }
@@ -195,7 +195,11 @@ export function party(invite, name, settings, ui) {
         m.epoch < epoch
       )
         return;
-      if (![m.settings?.rule, m.settings?.format, m.settings?.map].every(valid))
+      if (
+        ![m.settings?.rule, m.settings?.format].every(valid) ||
+        !validMap(m.settings?.map) ||
+        (m.config && !validMap(m.config.map))
+      )
         return;
       lastHost = m.uid;
       if (m.epoch !== epoch) {
