@@ -58,3 +58,23 @@ jobs:
           python3 -m http.server 5050 --bind 127.0.0.1 --directory docs &
           trap 'kill $!' EXIT
           node scripts/squad.mjs ${{ matrix.format }}
+  visuals:
+    runs-on: macos-15
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: |
+          mkdir -p dist
+          python3 -m http.server 5050 --bind 127.0.0.1 --directory docs &
+          trap 'kill $!' EXIT
+          node scripts/visual.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: game-frames
+          path: dist/*.jpg
+          retention-days: 3

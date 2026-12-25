@@ -1,4 +1,20 @@
 import { Trigger, consume } from "./protocol.js";
+import { preload } from "./fieldkit.js";
+const homeButtons = document.querySelectorAll("#home button");
+homeButtons.forEach((b) => (b.disabled = true));
+const ready = Promise.race([
+  preload(),
+  new Promise((_, fail) =>
+    setTimeout(() => fail(Error("Asset timeout")), 14000),
+  ),
+])
+  .then(() => (document.body.dataset.kit = "full"))
+  .catch((e) => {
+    console.warn(e);
+    document.body.dataset.kit = "basic";
+    notice("Using lightweight models");
+  })
+  .finally(() => homeButtons.forEach((b) => (b.disabled = false)));
 const taps = new Trigger();
 import { party, voted } from "./party.js";
 import {
@@ -1603,6 +1619,7 @@ function frame(now) {
 }
 soundIcon();
 const invite = location.hash.slice(1).toUpperCase();
-if (/^(?:[A-Z2-9]{8}|[A-Z2-9]{16}|[A-Z2-9]{20})$/.test(invite)) online(invite);
+if (/^(?:[A-Z2-9]{8}|[A-Z2-9]{16}|[A-Z2-9]{20})$/.test(invite))
+  ready.then(() => online(invite));
 else home();
 requestAnimationFrame(frame);

@@ -1,3 +1,10 @@
+import {
+  fieldKit,
+  loadGun,
+  operator,
+  animateGun,
+  animateOperator,
+} from "./fieldkit.js";
 import { trousers } from "./rig.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 const bevel = new RoundedBoxGeometry(1, 1, 1, 1, 0.12);
@@ -217,6 +224,7 @@ export function gun(arms = true) {
 // Each model's local -Z axis points toward the muzzle. The optic center is
 // recorded for a continuous shoulder-to-sight camera transition.
 export function firearm(slot, arms = true) {
+  if (fieldKit) return loadGun(slot, arms);
   if (slot === 2) return gun(arms);
   const root = new T.Group(),
     pistol = slot === 1,
@@ -389,6 +397,7 @@ function hands(root, start) {
     );
 }
 export function handleWeapon(gun, p, tilt) {
+  if (gun.userData.field) return animateGun(gun, p);
   const { mag, support, bolt, slide } = gun.userData;
   const phase = 1 - p.reload / (p.reloadLength || 1);
   const reach = Math.min(1, tilt * 2),
@@ -418,6 +427,7 @@ function limb(parent, c, x, y, z, r, len, deep = r) {
   return part(parent, c, x, y, z, r, len, deep, round);
 }
 export function soldier() {
+  if (fieldKit) return operator();
   const man = new T.Group(),
     upper = new T.Group(),
     rig = new T.Group();
@@ -530,6 +540,7 @@ export function soldier() {
   return man;
 }
 export function pose(actor, p, t, hasBag, fall = 0) {
+  if (actor.userData.field) return animateOperator(actor, p, t, hasBag, fall);
   const { upper, legs, flame, bag, rig, guns } = actor.userData;
   const state = actor.userData;
   const dt = Math.max(0, t - (state.time ?? t));

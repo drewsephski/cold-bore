@@ -25,6 +25,13 @@ const server = Bun.serve({
       });
     if (
       ![
+        "kit.glb.gz",
+        "tile0.webp",
+        "tile1.webp",
+        "tile2.webp",
+        "tile3.webp",
+        "summit.webp",
+        "wind.mp3",
         "ridge.webp",
         "concrete.webp",
         "game.js",
