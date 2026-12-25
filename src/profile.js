@@ -3,6 +3,9 @@ export const defaults = {
   speeds: [1, 1],
   fov: 68,
   quality: 1,
+  zoomIndex: 1,
+  reticle: 0,
+  metrics: false,
   minimal: false,
   ads: [1, 1, 1, 1],
   skin: 0,
@@ -38,6 +41,8 @@ export const bindings = {
   KeyE: "Interact",
   KeyQ: "Camera",
   KeyI: "Inspect",
+  KeyV: "Optical zoom",
+  KeyB: "Reticle",
   ShiftLeft: "Sprint / steady",
 };
 export function translate(code, keys) {

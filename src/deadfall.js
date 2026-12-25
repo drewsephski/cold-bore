@@ -274,7 +274,7 @@ export function deadfall(rand, label) {
           a = ((i + j * 0.37) * TAU) / n;
         const A = p(a, y, 0.56),
           B = p(a + TAU / n, y, 0.56),
-          D = p(a + PI / n, y - 0.05 * rand(), 0.8 + rand() * 0.35);
+          D = p(a + Math.PI / n, y - 0.05 * rand(), 0.8 + rand() * 0.35);
         const C = [0, y + 0.123, 0];
         const color =
           rand() > 0.61 ? [0.42, 0.52, 0.55] : [0.018, 0.052, 0.049];

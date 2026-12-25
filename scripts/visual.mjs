@@ -28,6 +28,9 @@ try {
   await p
     .locator('body[data-kit="full"]')
     .waitFor({ state: "attached", timeout: 17000 });
+  await click("#settingsBtn");
+  await p.locator("#quality").selectOption({ index: 2 });
+  await click("#back");
   await click("#career");
   await shot("operator");
   await click("#back");

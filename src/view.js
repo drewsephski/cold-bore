@@ -1,3 +1,12 @@
+import {
+  Lens,
+  magnifications,
+  reticles,
+  magnifiedFov,
+  Pacing,
+  rim,
+  probe,
+} from "./optics.js";
 import { formats, mapsList, rivalScore, team } from "./rules.js";
 import { Tape } from "./tape.js";
 import { weapons, sniper } from "./arsenal.js";
@@ -26,6 +35,12 @@ export class View {
       powerPreference: "high-performance",
     });
     this.renderer.autoClear = false;
+    this.renderer.toneMapping = T.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    this.lens = new Lens();
+    this.pacing = new Pacing(1);
+    this.zoomIndex = 1;
+    this.reticle = 0;
     this.slow = 0;
     this.limit = 2050;
     this.cam = new T.PerspectiveCamera(68, 1, 0.04, 630);
@@ -73,7 +88,7 @@ export class View {
   resize() {
     const w = innerWidth,
       h = innerHeight,
-      pixel = Math.min(devicePixelRatio, 1.6, 2050 / w);
+      pixel = Math.min(devicePixelRatio, 1.7, 2560 / w);
     this.renderer.setPixelRatio(Math.min(pixel, this.limit / w));
     this.renderer.setSize(w, h, false);
     this.hud.width = w * pixel;
@@ -97,13 +112,23 @@ export class View {
         }
         if (o.userData.sleeve)
           o.material.color.setHex(
-            [0x4c5044, 0xc5cfd2, 0x1e2226][settings.skin],
+            [
+              o.material.name === "camo" ? 0xe9e5dc : 0x4c5044,
+              0xc5cfd2,
+              0x1e2226,
+            ][settings.skin],
           );
       });
     this.fov = settings.fov;
     this.quality = settings.quality;
     this.minimal = settings.minimal;
-    this.limit = [1140, 1728, 2560][this.quality];
+    this.zoomIndex = settings.zoomIndex ?? 1;
+    this.reticle = settings.reticle ?? 0;
+    this.metrics = settings.metrics;
+    this.pacing = new Pacing(this.quality);
+    this.limit = this.pacing.cap;
+    this.overlay.environment = this.quality ? probe() : null;
+    this.overlay.environmentIntensity = 0.69;
     this.renderer.shadowMap.enabled = this.quality > 0;
     this.resize();
   }
@@ -113,6 +138,7 @@ export class View {
   }
   load(mode, map = 0, wings = false) {
     this.resetEffects();
+    this.shellDelay = 0;
     this.lastRound = 0;
     this.lastYaw = null;
     this.inertia = 0;
@@ -126,26 +152,26 @@ export class View {
     this.ray = null;
     this.zoom = this.hit = this.hurt = this.flash = 0;
   }
+  eject() {
+    const shell = cylinder(this.scene, 0xd4a255, 0, 0, 0, 0.006, 0.038);
+    shell.position
+      .copy(this.cam.position)
+      .add(
+        new T.Vector3(0.23, -0.135, -0.38).applyQuaternion(this.cam.quaternion),
+      );
+    shell.userData = {
+      v: new T.Vector3(1.7, 1.33, -0.65).applyQuaternion(this.cam.quaternion),
+      life: 1.4,
+      shell: true,
+    };
+    this.flying.push(shell);
+  }
   effect(e, id) {
     if (e.type === "fire") {
       if (e.id === id) {
         this.flash = 0.075;
-        const shell = cylinder(this.scene, 0xd4a255, 0, 0, 0, 0.006, 0.038);
-        shell.position
-          .copy(this.cam.position)
-          .add(
-            new T.Vector3(0.23, -0.135, -0.38).applyQuaternion(
-              this.cam.quaternion,
-            ),
-          );
-        shell.userData = {
-          v: new T.Vector3(1.7, 1.33, -0.65).applyQuaternion(
-            this.cam.quaternion,
-          ),
-          life: 1.4,
-          shell: true,
-        };
-        this.flying.push(shell);
+        if (e.slot === sniper) this.shellDelay = 0.63;
+        else this.eject();
       }
       return;
     }
@@ -212,13 +238,16 @@ export class View {
       this.inertia = 0;
       this.lastYaw = input.yaw;
     }
-    if (delta > 0.06 && this.limit > 740) {
-      if (++this.slow >= 5) {
-        this.slow = 0;
-        this.limit = Math.max(740, this.renderer.domElement.width * 0.72);
-        this.resize();
-      }
-    } else this.slow = 0;
+    if (this.pacing.frame(delta, this.renderer.domElement.width)) {
+      this.limit = this.pacing.cap;
+      this.resize();
+    }
+    if (
+      this.shellDelay > 0 &&
+      (this.shellDelay -= delta) <= 0 &&
+      p.weapon === sniper
+    )
+      this.eject();
     const live = g.phase === "live",
       heist = g.mode === "heist",
       me = g.robber === id;
@@ -250,7 +279,11 @@ export class View {
       1 - Math.exp(-delta * 14),
     );
     this.lastYaw = input.yaw;
-    cam.fov = mix(this.fov + (p.speed > 4 ? 3 : 0), wpn.fov, z);
+    cam.fov = mix(
+      this.fov + (p.speed > 4 ? 3 : 0),
+      long ? magnifiedFov(this.fov, magnifications[this.zoomIndex]) : wpn.fov,
+      z,
+    );
     cam.updateProjectionMatrix();
     const bob = Math.min(1, p.speed / 3) * (1 - z);
     cam.position.set(p.x, eye(p), p.z);
@@ -330,7 +363,16 @@ export class View {
       g.power &&
       input.camera &&
       distance(p, { x: 13, z: 0 }) < 2.6;
-    this.renderer.render(this.scene, screen ? this.cameraFeed : cam);
+    const pip =
+      this.quality >= 2 &&
+      long &&
+      z > 0.68 &&
+      !replay &&
+      p.hp &&
+      !screen &&
+      this.pacing.cap > 940;
+    if (pip) this.lens.draw(this.renderer, this.scene, cam, this.fov);
+    else this.renderer.render(this.scene, screen ? this.cameraFeed : cam);
     if (screen) {
       const c = this.ctx;
       c.clearRect(0, 0, w, h);
@@ -348,7 +390,7 @@ export class View {
       );
       return;
     }
-    if (!replay && (!long || z < 0.88) && p.hp) {
+    if (!replay && (!long || z <= 0.68) && p.hp) {
       const gun = this.guns[p.weapon];
       this.guns.forEach((m) => (m.visible = m === gun));
       const tilt = Math.sin(
@@ -450,6 +492,18 @@ export class View {
     shade.addColorStop(0, "transparent");
     shade.addColorStop(1, this.hurt ? "#b51200ed" : "#000a");
     rect(0, 0, w, h, shade);
+    if (this.metrics)
+      text(
+        Math.round(1000 / this.pacing.mean) +
+          " FPS   /   " +
+          this.renderer.domElement.width +
+          " PX" +
+          (pip ? "   /   DUAL" : ""),
+        119,
+        h - 90,
+        12,
+        cream,
+      );
     if (replay) {
       this.director.caption(ctx, w, h, g, replay, id);
       return;
@@ -510,7 +564,7 @@ export class View {
       ctx.beginPath();
       ctx.rect(-cx, -cy, w, h);
       ctx.arc(0, 0, r, 0, Math.PI * 2, true);
-      ctx.fillStyle = "#020406";
+      ctx.fillStyle = pip ? "#03070bb5" : "#020406";
       ctx.fill("evenodd");
       const glass = ctx.createRadialGradient(0, 0, r * 0.68, 0, 0, r);
       glass.addColorStop(0, "#31566208");
@@ -535,20 +589,35 @@ export class View {
       ctx.strokeStyle = "#5d6a6d";
       ctx.lineWidth = 1;
       ctx.stroke();
+      rim(ctx, r);
       const step = (h / (2 * Math.tan((cam.fov * Math.PI) / 360))) * 0.001;
       const ink = "#0b1113";
-      for (let j = 0; j < 4; j++) {
-        line(0, 2, 0, r, ink, 1);
-        if (j !== 2) line(0, r * 0.6, 0, r, ink, 4);
-        for (let i = 1; i <= 20; i++) {
-          let s = i % 5 ? 2 : 5;
-          line(-s, i * step, s, i * step, ink, 1);
+      if (this.reticle === 2) {
+        line(-7, 7, 0, 0, "#e53519", 2.2);
+        line(7, 7, 0, 0, "#e53519", 2.2);
+        line(0, 11, 0, r, ink, 1);
+        for (const side of [-1, 1]) line(19 * side, 0, r * side, 0, ink, 2);
+      } else
+        for (let j = 0; j < 4; j++) {
+          line(0, 2, 0, r, ink, 1);
+          if (j !== 2) line(0, r * 0.6, 0, r, ink, 4);
+          for (
+            let i = 1;
+            i <= (this.reticle === 0 ? 20 : 0) && i * step < r;
+            i++
+          ) {
+            let s = i % 5 ? 2 : 5;
+            line(-s, i * step, s, i * step, ink, 1);
+          }
+          ctx.rotate(Math.PI / 2);
         }
-        ctx.rotate(Math.PI / 2);
-      }
       rect(-1.2, -1.2, 2.4, 2.4, "#fd310d");
       text(
-        p.scope >= wpn.ads ? "8×   /   MRAD" : "SETTLING",
+        p.scope >= wpn.ads
+          ? magnifications[this.zoomIndex] +
+              "×   /   " +
+              reticles[this.reticle].toUpperCase()
+          : "SETTLING",
         0,
         r * 0.76,
         12,

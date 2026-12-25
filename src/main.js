@@ -1,4 +1,5 @@
 import { Trigger, consume } from "./protocol.js";
+import { magnifications, reticles } from "./optics.js";
 import { preload } from "./fieldkit.js";
 const homeButtons = document.querySelectorAll("#home button");
 homeButtons.forEach((b) => (b.disabled = true));
@@ -1198,9 +1199,17 @@ function settings() {
       select(
         "quality",
         "Graphics",
-        ["Performance", "Balanced", "Cinematic"],
+        ["Performance", "Balanced", "High", "Cinematic"],
         prefs.quality,
       ) +
+      select(
+        "power",
+        "Magnification",
+        magnifications.map((x) => x + "×"),
+        prefs.zoomIndex,
+      ) +
+      select("reticle", "Reticle", reticles, prefs.reticle) +
+      select("metrics", "Performance display", ["Off", "On"], +prefs.metrics) +
       select("minimal", "HUD", ["Standard", "Minimal"], prefs.minimal ? 1 : 0) +
       '<label>Field of view<input id="fov" type="range" min="55" max="92" value="' +
       prefs.fov +
@@ -1231,6 +1240,18 @@ function settings() {
   };
   $("quality").onchange = (e) => {
     prefs.quality = e.target.selectedIndex;
+    apply();
+  };
+  $("power").onchange = (e) => {
+    prefs.zoomIndex = e.target.selectedIndex;
+    apply();
+  };
+  $("reticle").onchange = (e) => {
+    prefs.reticle = e.target.selectedIndex;
+    apply();
+  };
+  $("metrics").onchange = (e) => {
+    prefs.metrics = !!e.target.selectedIndex;
     apply();
   };
   $("minimal").onchange = (e) => {
@@ -1369,6 +1390,18 @@ document.onkeydown = (e) => {
       e.preventDefault();
     if (e.code === "Enter" && game.phase === "result") skip = true;
     if (e.repeat) return;
+    if (translated === "KeyV" || translated === "KeyB") {
+      const zoom = translated === "KeyV",
+        key = zoom ? "zoomIndex" : "reticle";
+      view[key] = prefs[key] = (prefs[key] + 1) % 3;
+      notice(
+        zoom
+          ? magnifications[prefs.zoomIndex] + "× magnification"
+          : reticles[prefs.reticle],
+      );
+      save();
+      return;
+    }
     if (slot >= 0 && game.mode === "heist") {
       active = slot;
       keys.aimLatch = false;
