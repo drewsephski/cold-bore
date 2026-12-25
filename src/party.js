@@ -294,6 +294,10 @@ export function party(invite, name, settings, ui) {
     .catch(() => fail("Use the HTTPS game link to join."));
   return {
     kind: "party",
+    refresh() {
+      lobbyShown = "";
+      report();
+    },
     close,
     get ping() {
       return lastEcho;

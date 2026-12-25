@@ -29,3 +29,42 @@ export function meter(send, update) {
     },
   };
 }
+
+// Movement snapshots may be discarded. Keep a tap until a host tick consumes
+// its sequence number. Each player life gets a fresh sequence space.
+export class Trigger {
+  reset() {
+    this.serial = 0;
+    this.pending = null;
+  }
+  constructor() {
+    this.reset();
+  }
+  packet(input, ack, now) {
+    if (input.fire)
+      this.pending = {
+        shot: ++this.serial,
+        ray: input.ray,
+        until: now + 1250,
+        slot: input.slot,
+      };
+    const p = this.pending;
+    if (
+      !p ||
+      p.shot <= ack ||
+      p.until < now ||
+      p.slot !== input.slot ||
+      input.camera
+    ) {
+      this.pending = null;
+      return { ...input, fire: false };
+    }
+    return { ...input, shot: p.shot, fire: true, ray: p.ray };
+  }
+}
+export function consume(player, input) {
+  if (!input.fire || !Number.isSafeInteger(input.shot)) return input;
+  if (input.shot <= (player.ack || 0)) return { ...input, fire: false };
+  player.ack = input.shot;
+  return input;
+}

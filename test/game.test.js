@@ -80,12 +80,13 @@ test("hunter takes bank timeout, duel timeouts are draws", () => {
 });
 test("bolt and magazine prevent immediate repeat fire", () => {
   const g = live();
+  const reserve = g.players[0].spare;
   tick(g, 45, { fire: true, pitch: 0.45 });
   assert.equal(g.players[0].ammo, 4);
   tick(g, 55);
   tick(g, 170, { reload: true });
   assert.equal(g.players[0].ammo, 5);
-  assert.equal(g.players[0].spare, 19);
+  assert.equal(g.players[0].spare, reserve - 1);
 });
 test("third won round ends match", () => {
   const g = live("heist");

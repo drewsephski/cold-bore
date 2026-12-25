@@ -154,3 +154,21 @@ test("map votes, capacity and team counts", () => {
   assert.throws(() => setup(1, 0, 0, ["a", "b", "c"]));
   assert.throws(() => setup(2, 0, 0, ["a", "b", "c", "d", "e"]));
 });
+import { Trigger, consume } from "../src/protocol.js";
+test("a dropped tap retries until consumed exactly once, with original aim", () => {
+  const t = new Trigger(),
+    p = { ack: 0 };
+  const first = t.packet({ fire: true, ray: { yaw: 1, pitch: 0 } }, 0, 0);
+  const retry = clean(
+    t.packet({ fire: false, ray: { yaw: 0, pitch: 1 } }, 0, 90),
+  );
+  assert.equal(retry.ray.yaw, 1);
+  assert.equal(consume(p, retry).fire, true);
+  assert.equal(consume(p, first).fire, false);
+  assert.equal(t.packet({ fire: false }, p.ack, 100).fire, false);
+  assert.equal(
+    consume(p, clean(t.packet({ fire: true }, p.ack, 120))).fire,
+    true,
+  );
+  assert.equal(t.packet({ fire: false }, 0, 1900).fire, false);
+});

@@ -56,6 +56,7 @@ export function clean(i = {}) {
       yaw: i.ray.yaw % (2 * Math.PI),
       pitch: clamp(i.ray.pitch, -1.6, 1.6),
     };
+  if (out.fire && Number.isSafeInteger(i.shot) && i.shot > 0) out.shot = i.shot;
   if (validSlot(i?.slot)) out.slot = i.slot;
   return out;
 }
@@ -117,6 +118,7 @@ function player(g, id, life = 0) {
     stamina: 100,
     hp: 100,
     ...initial(g.loadout[id]),
+    ...(g.mode === "duel" && g.rule === 2 ? { spare: 10 } : {}),
     cool: 0,
     reload: 0,
     speed: 0,

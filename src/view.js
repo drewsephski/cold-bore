@@ -560,7 +560,7 @@ export class View {
       ctx.shadowBlur = 6;
       ctx.shadowColor = "red";
       ctx.fill();
-    } else if (live && !this.minimal) {
+    } else if (live && !this.minimal && (heist || g.rule !== 2)) {
       for (let i = 0; i < 4; i++) {
         line(0, 6, 0, 13, "#0008", 3);
         line(0, 6, 0, 13, cream, 1.4);
@@ -599,8 +599,29 @@ export class View {
     rect(cx - 115, 19, 230, 45, "#060c10ca");
     text(g.scores[id], cx - 88, 50, 23, ice);
     text(rivalScore(g, id), cx + 88, 50, 23, hot);
-    text(live ? clock : "ROUND " + g.round, cx, 48, 18);
-    text("FIRST TO " + g.goal, cx, 82, 11);
+    text(
+      live
+        ? g.range
+          ? "RANGE"
+          : g.rule === 1
+            ? "KILLS"
+            : clock
+        : "ROUND " + g.round,
+      cx,
+      48,
+      18,
+    );
+    text(g.range ? "TARGETS HIT" : "FIRST TO " + g.goal, cx, 82, 11);
+    if (g.range) {
+      text(this.tuning, cx, 108, 12, ice);
+      text(
+        "− / +   LOOK       [ / ]   SCOPE       \\   DEVICE       ESC   EXIT",
+        cx,
+        h - 72,
+        12,
+        cream,
+      );
+    }
     if (g.players.length > 2) {
       g.players.forEach((o, j) => {
         const y = 32 + 22 * j,
@@ -644,28 +665,32 @@ export class View {
       );
     if (p.shield > 0) text("SPAWN PROTECTION", cx, cy + 78, 12, ice);
 
-    const role = heist
-      ? me
-        ? "ROBBER"
-        : "HUNTER"
-      : formats[g.format].toUpperCase() +
-        "   /   " +
-        mapsList[g.map].toUpperCase();
-    const goal = heist
-      ? me
-        ? g.loot
-          ? "Get to the exit"
-          : "Crack the vault"
-        : g.loot
-          ? "Stop the escape"
-          : "Defend the vault"
-      : g.rule === 1
-        ? "Race to 15 eliminations"
-        : g.format === 1
-          ? "Eliminate the opposing team"
-          : g.format === 2
-            ? "Be the last sniper standing"
-            : "Eliminate the other sniper";
+    const role = g.range
+      ? "PRACTICE RANGE"
+      : heist
+        ? me
+          ? "ROBBER"
+          : "HUNTER"
+        : formats[g.format].toUpperCase() +
+          "   /   " +
+          mapsList[g.map].toUpperCase();
+    const goal = g.range
+      ? g.stats[0].hits + " hits / " + g.stats[0].shots + " shots"
+      : heist
+        ? me
+          ? g.loot
+            ? "Get to the exit"
+            : "Crack the vault"
+          : g.loot
+            ? "Stop the escape"
+            : "Defend the vault"
+        : g.rule === 1
+          ? "Race to 15 eliminations"
+          : g.format === 1
+            ? "Eliminate the opposing team"
+            : g.format === 2
+              ? "Be the last sniper standing"
+              : "Eliminate the other sniper";
     text(role, 32, 43, 14, hot, "left");
     text(goal, 32, 65, 15, cream, "left", "Arial");
     if (this.ping != null)

@@ -1,9 +1,18 @@
 import { weapons, sniper } from "./arsenal.js";
-import { cover, doors, vault, exit, bounds, blocked, maps } from "./maps.js";
+import {
+  cover,
+  doors,
+  vault,
+  exit,
+  bounds,
+  blocked,
+  maps,
+  solids,
+} from "./maps.js";
 import { dt, eye, distance, clean, velocity, gravity, vec } from "./game.js";
 
 // Walk a coarse grid, then skip any nodes we can reach in a straight line.
-export function path(mode, from, to) {
+export function path(mode, from, to, g) {
   const [l, r, b, f] = bounds(mode, 1);
   const walk = (a, t) =>
     cover(
@@ -11,6 +20,7 @@ export function path(mode, from, to) {
       { ...a, y: 0.5 },
       { x: t.x - a.x, y: 0, z: t.z - a.z },
       0.41,
+      g,
     ) === Infinity;
   if (walk(from, to)) return [to];
   const nodes = [{ x: from.x, z: from.z }],
@@ -45,7 +55,7 @@ export function path(mode, from, to) {
         x > r ||
         z < b ||
         z > f ||
-        blocked(maps[mode].boxes, x, z, 0.46)
+        blocked(mode === "duel" ? solids(g?.map) : maps[mode].boxes, x, z, 0.46)
       )
         continue;
       if (!walk(a, { x, z })) continue;
@@ -287,7 +297,7 @@ export function bot(level = 1, personality = 3) {
           z: style === 2 ? -17 : style === 0 ? -5 : 9,
         };
       }
-      route = path(g.mode, p, goal);
+      route = path(g.mode, p, goal, g);
       plan = attack ? 4.2 : 2.8 + Math.random() * 2;
       scan = 0.25;
     }

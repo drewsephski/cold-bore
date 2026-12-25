@@ -60,6 +60,21 @@ try {
     ),
   );
   console.log("All " + count + " seats joined from clipboard invite");
+  if (format === 0) {
+    const p = guests[0];
+    await p.locator("#warmup").click();
+    await p.locator('#world[aria-label*="Practice range"]').waitFor();
+    await p.keyboard.press("Backslash");
+    await p.locator('#world[aria-label*="TRACKPAD"]').waitFor();
+    await p.keyboard.press("Space");
+    await p.keyboard.press("f");
+    await p.locator('#world[aria-label*="1 shots"]').waitFor();
+    await p.keyboard.press("Escape");
+    await p.locator("#roster").waitFor();
+    console.log(
+      "Practice, trackpad switch, shot and return to roster confirmed",
+    );
+  }
   await Promise.all(guests.map((p) => p.locator("#go").click()));
   await h
     .locator(".seat.ready")
@@ -84,6 +99,7 @@ try {
   console.log("All seats live, format " + format);
   const guest = guests.at(-1);
   await guest.keyboard.press("Space");
+  await guest.bringToFront();
   await guest.keyboard.press("f");
   await match(guest, 4);
   assert.deepEqual(errors, []);
@@ -91,6 +107,7 @@ try {
 } catch (e) {
   for (const p of pages)
     console.error(
+      await p.locator("#world").evaluate((el) => ({ ...el.dataset })),
       await p.locator("h2,#notice,#connectionIssue,#roster").allTextContents(),
       await p.locator("#world").getAttribute("aria-label"),
     );

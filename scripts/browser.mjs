@@ -54,8 +54,10 @@ try {
   await host.getByRole("button", { name: /ready up/i }).click();
   console.log("Joined by invite, opposite roles, both ready");
   await Promise.all([playing(host, "AR-15", 30), playing(guest, "M-24", 5)]);
+  await guest.bringToFront();
   await guest.keyboard.press("f");
   await playing(guest, "M-24", 4);
+  await host.bringToFront();
   await host.keyboard.press("f");
   await playing(host, "AR-15", 29);
   await guest.keyboard.press("2");
@@ -68,6 +70,7 @@ try {
 } catch (e) {
   for (const p of pages)
     console.error(
+      await p.locator("#world").evaluate((el) => ({ ...el.dataset })),
       await p.locator("#world").getAttribute("aria-label"),
       await p.locator("h2,#notice,#connectionIssue").allTextContents(),
     );

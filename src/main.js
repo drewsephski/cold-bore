@@ -1,3 +1,5 @@
+import { Trigger, consume } from "./protocol.js";
+const taps = new Trigger();
 import { party, voted } from "./party.js";
 import {
   formats,
@@ -110,6 +112,15 @@ try {
   });
 } catch {}
 if (!validSlot(chosen)) chosen = 0;
+prefs.optics ??= [prefs.ads.slice(), [1, 1, 1, 1]];
+prefs.ads = prefs.optics[prefs.device];
+prefs.speeds[prefs.device] = sense;
+function device(index) {
+  prefs.device = index;
+  sense = prefs.speeds[index];
+  prefs.ads = prefs.optics[index];
+  look.reset();
+}
 function display(operator = false) {
   if (innerWidth < 960) return;
   try {
@@ -345,6 +356,30 @@ function bindPlaylist() {
     if ($(node))
       $(node).onchange = (e) => (selection[key] = e.target.selectedIndex);
 }
+function practice() {
+  mode = "duel";
+  if (!prepare()) return;
+  id = 0;
+  matchOptions = setup(0, 1, 0, ["You", "Target"]);
+  begin();
+  game.range = true;
+  game.goal = Infinity;
+  game.phase = "live";
+  game.timer = 600;
+  game.players[1].x = 2;
+  game.players[1].z = -68;
+  lock();
+}
+function leavePractice() {
+  game = null;
+  matchOptions = null;
+  paused = false;
+  id = 0;
+  keys = {};
+  document.exitPointerLock?.();
+  if (group()) channel.refresh();
+  else home();
+}
 function squad(key) {
   mode = "duel";
   gauge = null;
@@ -373,6 +408,7 @@ function squad(key) {
         $("go").onclick = () => online();
       },
       lobby({ seats, settings, id: seat, key, host }) {
+        if (game?.range) return;
         id = seat;
         const own = seats[id],
           full = limit(settings.format),
@@ -388,10 +424,12 @@ function squad(key) {
                 own.vote === null ? 0 : own.vote + 1,
               ) +
               '<div class="share"><input id="invite" type="text" aria-label="Invite code" readonly><button class="alt" id="share">Copy invite link</button></div><p id="roomTip"></p>' +
-              action("Ready up"),
+              action("Ready up") +
+              action("Warm up in range", "warmup", "alt"),
             home,
             "PRIVATE ROOM   /   " + formats[settings.format],
           );
+          $("warmup").onclick = practice;
           $("invite").value = key;
           $("share").onclick = async () => {
             const base =
@@ -456,7 +494,8 @@ function squad(key) {
         matchOptions = config;
         rival = formats[config.format] + " · " + mapsList[config.map];
         begin();
-        notice("Click to capture mouse    /    Space to aim");
+        if (!document.pointerLockElement)
+          notice("Click to capture mouse    /    Space to aim");
       },
       input(j, m) {
         if (
@@ -472,6 +511,7 @@ function squad(key) {
         if (remote[j]?.fire && !next.fire) {
           next.fire = true;
           next.ray = remote[j].ray;
+          next.shot = remote[j].shot;
         }
         remote[j] = next;
         expiry[j] = performance.now() + 650;
@@ -503,11 +543,13 @@ function configure(which) {
       ) +
       select("personality", "Bot style", personalities, style) +
       (h ? chooser() : playlist(false)) +
-      action("Start match →"),
+      action("Start match →") +
+      (h ? "" : action("Practice range", "training", "alt")),
     home,
     h ? "Meridian Bank   /   vs bot" : "Sniper   /   vs bot",
   );
   bindPlaylist();
+  if (!h) $("training").onclick = practice;
   $("personality").onchange = (e) => (style = e.target.selectedIndex);
   if (h) pick();
   if (h) $("role").onchange = (e) => (role = e.target.selectedIndex);
@@ -790,11 +832,17 @@ function message(m) {
       guestReady = true;
       tryStart();
     }
-    if (m.type === "input" && game && m.round === game.round) {
+    if (
+      m.type === "input" &&
+      game &&
+      m.round === game.round &&
+      m.life === game.players[1].life
+    ) {
       const next = clean(m.input);
       if (opponent.fire && !next.fire) {
         next.fire = true;
         next.ray = opponent.ray;
+        next.shot = opponent.shot;
       }
       opponent = next;
       onlineTimeout = performance.now() + 500;
@@ -806,7 +854,8 @@ function prepare() {
   try {
     view ??= new View();
     view.configure(prefs);
-    view.load(mode);
+    // Geometry loads once the host confirms the map.
+    if (mode === "heist") view.load(mode);
     return true;
   } catch (e) {
     console.error(e);
@@ -823,6 +872,7 @@ function sync() {
     expiry = [];
     latencies = game.players.map(() => 0);
   }
+  taps.reset();
   lastLife = game.players[id].life;
   prediction.reset();
   look.reset();
@@ -871,13 +921,22 @@ function lock() {
   freeMouse = false;
   look.reset();
   try {
-    canvas.requestPointerLock()?.catch(useFreeMouse);
+    const relative = () => canvas.requestPointerLock()?.catch(useFreeMouse);
+    if (prefs.device === 1) relative();
+    else
+      canvas.requestPointerLock({ unadjustedMovement: true })?.catch((e) => {
+        if (e.name === "NotSupportedError") relative();
+        else useFreeMouse();
+      });
   } catch {
     useFreeMouse();
   }
 }
-document.onpointerlockerror = useFreeMouse;
+document.onpointerlockerror = () => {
+  if (game && !document.pointerLockElement) useFreeMouse();
+};
 function pause() {
+  if (game?.range) return leavePractice();
   if (!game || finished) return;
   paused = true;
   keys = {};
@@ -1177,8 +1236,8 @@ function settings() {
     save();
   };
   $("device").onchange = (e) => {
-    prefs.device = e.target.selectedIndex;
-    sense = prefs.speeds[prefs.device];
+    device(e.target.selectedIndex);
+    weapons.forEach((_, j) => ($("ads" + j).value = prefs.ads[j]));
     $("sensitivity").value = sense;
     save();
   };
@@ -1266,6 +1325,28 @@ document.onkeydown = (e) => {
     return;
   }
   if (game && !paused && !finished) {
+    if (
+      game.range &&
+      ["Minus", "Equal", "BracketLeft", "BracketRight", "Backslash"].includes(
+        e.code,
+      )
+    ) {
+      e.preventDefault();
+      if (e.code === "Backslash") {
+        device(1 - prefs.device);
+      } else if (e.code.startsWith("Bracket")) {
+        prefs.ads[sniper] = clamp(
+          prefs.ads[sniper] + (e.code === "BracketLeft" ? -0.05 : 0.05),
+          0.3,
+          2,
+        );
+      } else {
+        sense = clamp(sense + (e.code === "Minus" ? -0.05 : 0.05), 0.15, 3);
+        prefs.speeds[prefs.device] = sense;
+      }
+      save();
+      return;
+    }
     if (!e.metaKey && !e.ctrlKey && !e.altKey && e.code !== "Tab")
       e.preventDefault();
     if (e.code === "Enter" && game.phase === "result") skip = true;
@@ -1355,6 +1436,41 @@ function frame(now) {
       1.47,
     );
   }
+  if (game.range) {
+    acc += delta;
+    while (acc >= dt) {
+      const target = game.players[1];
+      target.shield = 0;
+      target.z = -68;
+      target.x = [2, -2, 8, -11, 4, -9][target.life % 6];
+      input.reload = !game.players[0].ammo || input.reload;
+      game.players[0].spare = 20;
+      step(game, [input, clean({ yaw: Math.PI, scope: true })]);
+      input.fire = false;
+      acc -= dt;
+    }
+    effects(game.events);
+    game.events = [];
+    view.ping = null;
+    view.tuning =
+      (prefs.device ? "TRACKPAD" : "MOUSE") +
+      "   /   LOOK  " +
+      sense.toFixed(2) +
+      "   /   SCOPE  " +
+      prefs.ads[sniper].toFixed(2);
+    view.draw(game, 0, input, delta, false);
+    const score = game.stats[0];
+    canvas.setAttribute(
+      "aria-label",
+      "Practice range, " +
+        score.shots +
+        " shots, " +
+        score.hits +
+        " hits, " +
+        view.tuning,
+    );
+    return;
+  }
   if (group()) ping = channel.ping;
   else if (channel) gauge.tick(now);
   if (channel && (!group() || id > 0) && now - lastContact > 2500) {
@@ -1381,7 +1497,7 @@ function frame(now) {
   if (id === 0) {
     acc += delta;
     while (acc >= dt) {
-      if (channel && now > onlineTimeout)
+      if (channel && now > onlineTimeout && !opponent.fire)
         opponent = clean({ yaw: opponent.yaw, pitch: opponent.pitch });
       const second = ai ? ai(game) : opponent;
       if (ai && game.mode === "heist" && game.phase === "ready")
@@ -1390,16 +1506,21 @@ function frame(now) {
         const controls = game.players.map((q, j) =>
           j === 0
             ? input
-            : now < expiry[j]
+            : now < expiry[j] || remote[j].fire
               ? remote[j]
               : clean({ yaw: q.yaw, pitch: q.pitch }),
         );
-        step(game, controls, historyBuffer, latencies);
+        step(
+          game,
+          controls.map((c, j) => (j ? consume(game.players[j], c) : c)),
+          historyBuffer,
+          latencies,
+        );
         for (const r of remote) r.fire = false;
       } else
         step(
           game,
-          [input, second],
+          [input, channel ? consume(game.players[1], second) : second],
           historyBuffer,
           channel ? [0, ping + 65] : null,
         );
@@ -1424,7 +1545,7 @@ function frame(now) {
   ) {
     channel.send({
       type: "input",
-      input,
+      input: taps.packet(input, game.players[id].ack || 0, now),
       round: game.round,
       life: game.players[id].life,
     });
@@ -1436,9 +1557,14 @@ function frame(now) {
     play(5.2, 0.42, 0.43, 0.84 + Math.random() * 0.25);
     lastStep = game.time + (p.speed > 4 ? 0.29 : 0.5);
   }
-  const foe = game.players[id ? 0 : 1];
+  const foe = game.players
+    .filter((o) => o.id !== id && o.hp && o.speed > 1 && !o.low)
+    .sort(
+      (a, b) =>
+        Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z),
+    )[0];
   if (game.phase === "live") {
-    if (foe.speed > 1 && !foe.low && game.time > foeStep) {
+    if (foe && game.time > foeStep) {
       const [gain, pan] = spatial(foe);
       if (Math.hypot(foe.x - p.x, foe.z - p.z) < 18)
         play(5.2, 0.4, gain * 0.45, 0.92, 0, pan);
@@ -1458,6 +1584,8 @@ function frame(now) {
     delta,
     replays && !skip,
   );
+  canvas.dataset.ack = String(p.ack || 0);
+  canvas.dataset.sent = String(taps.serial);
   canvas.dataset.seats = String(game.players.length);
   canvas.dataset.rule = String(game.rule);
   canvas.dataset.format = String(game.format);
