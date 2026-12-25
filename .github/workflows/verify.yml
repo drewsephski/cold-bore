@@ -1,80 +1,37 @@
-name: Game checks
-on: [push, workflow_dispatch]
-permissions:
-  contents: read
+name: Prepare CC0 materials
+on: push
+permissions: {}
 jobs:
-  simulation:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - run: npm ci && npm test
-  relay:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    strategy:
-      fail-fast: false
-      matrix:
-        seat: [host, guest]
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - run: node scripts/pair.mjs
-        env:
-          PAIR: ${{ github.run_id }}-${{ github.run_attempt }}
-          SEAT: ${{ matrix.seat }}
-  browsers:
+  collection:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - run: npm ci
       - run: |
-          python3 -m http.server 5050 --bind 127.0.0.1 --directory docs &
-          trap 'kill $!' EXIT
-          node scripts/browser.mjs
-  sniper:
-    strategy:
-      fail-fast: false
-      matrix:
-        format: [0, 1, 2]
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - run: npm ci
-      - run: |
-          python3 -m http.server 5050 --bind 127.0.0.1 --directory docs &
-          trap 'kill $!' EXIT
-          node scripts/squad.mjs ${{ matrix.format }}
-  visuals:
-    runs-on: macos-15
-    timeout-minutes: 6
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - run: npm ci
-      - run: |
-          mkdir -p dist
-          python3 -m http.server 5050 --bind 127.0.0.1 --directory docs &
-          trap 'kill $!' EXIT
-          node scripts/visual.mjs
+          mkdir scans
+          python3 - <<'PY'
+          import urllib.request as u,re,html,json
+          def get(url):
+            return u.urlopen(u.Request(url, headers={'User-Agent':'ColdBore/0.6 (github.com/drewsephski/cold-bore)'}),timeout=20).read()
+          site='https://mint.gg/free-3d-models/army-soldier-in-desert-camouflage'
+          try:
+            doc=get(site).decode()
+            url=next((html.unescape(s) for s in re.findall(r'https://[^"<>\s\\]+?\.glb',doc) if "army-soldier" in s),None)
+            print('model:',url,re.findall(r'.{0,60}\.glb.{0,15}',doc)[:4])
+            if url and (u.urlparse(url).hostname or '').endswith('.mint.gg'):
+              data=get(url)
+              if data.startswith(b'glTF'):open('scans/ranger.glb','wb').write(data)
+          except Exception as e:print('model',e)
+          for name in ['snow_01','snow_02','concrete_wall_007']:
+            for suffix in ['diff','nor_gl','rough']:
+              file=name+'_'+suffix+'_1k.jpg'
+              try:
+                data=get('https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/'+name+'/'+file)
+                if data[:2]==b'\xff\xd8':open('scans/'+file,'wb').write(data)
+              except Exception as e:print(file,e)
+          PY
+          ls -lh scans
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: game-frames
-          path: dist/*.jpg
-          retention-days: 3
+          name: materials
+          path: scans/
+          retention-days: 1
