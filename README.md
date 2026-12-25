@@ -1,16 +1,28 @@
-# Cold Bore · Deadfall
+# Cold Bore · Sierra
 
-[Play v0.5 on GitHub Pages](https://drewsephski.github.io/cold-bore/) · WebGL 2 · Desktop keyboard and mouse or trackpad
+[Play v0.6 on GitHub Pages](https://drewsephski.github.io/cold-bore/) · WebGL 2 · Desktop keyboard and mouse or trackpad
 
 ![Cold Bore key art](assets/cover.webp)
 
-## New in 0.5
+## Sierra · 0.6
+
+Open **Private match**, choose the format and press **Host match**. Use **Copy invite link** and send it to friends. In 2v2 the host can select **Team up** beside a guest to move them onto Alpha. A change clears everyone's ready state. The match begins when every occupied seat is ready and the minimum player count is met.
+
+Choose **Settings → Graphics → Run 30-second benchmark** to measure a four-operator Deadfall scene in the current browser. It warms up for two seconds and samples 30 seconds of active animation frames, including magnified views. Escape cancels. Average FPS uses total frames divided by elapsed time. The 1% low uses the mean duration of the slowest 1% of frames. Workload includes both optic and weapon passes. The result reports the final internal resolution and offers a conservative preset for this display size. Run the test again after switching to an external monitor or changing battery mode. There is no upload, room or service record change.
+
+- **Auto** starts new profiles at Balanced. It reduces resolution under sustained load, then drops shadow and effect detail if needed. It restores detail after a sustained recovery. Previously saved manual presets remain selected.
+- **Armory** previews the four heist weapons. Drag to turn, double-click to reset or use the number keys to select. The menu and lobby render live operators on wide screens. The game stops rendering the preview during play.
+- **Controls** keeps separate sensitivity profiles for mouse and trackpad. **Gameplay** changes zoom, reticle, bolt handling and replays. **Interface** can enlarge HUD text and reduce weapon motion. Custom controls support Tab, arrows, Enter and Escape.
+- **Deadfall** adds scanned snow and concrete, contact shading, tracks, garage vehicles and lodge interiors. The outfit is fitted to the existing bone rig. Reload, bolt, slide, fingers and magazine motion follow the simulation clock. Smoke uses a bounded pool.
+- **Online** smooths irregular snapshots with a 50–115 ms adaptive buffer. The host caps the total compensated history at 180 ms. This build continues to use the free shared relay described below.
+
+## Deadfall · 0.5
 
 **Deadfall** is the default arena. Leave your spawn to cross the frozen creek, move through the timber lodges or take cover in the garages. Windows shatter when struck. All three competitive formats share the same slopes, cover and sight lines. The other three arenas still use separate decks.
 
 Press **V** for 4×, 8× or 12× magnification and **B** to rotate through MRAD, Duplex and Chevron. Settings remembers your preferences. The rifle comes off the shoulder to cycle the bolt. Hold Shift while scoped to keep sight of your target or choose Stay scoped under Bolt action.
 
-Start with **Balanced** on a laptop. Enable Performance display under Settings to see frame rate and internal rendering width. Performance disables shadows. High adds a second camera for the view outside the optic. Cinematic raises the resolution ceiling and adds moving shadows at Deadfall. The renderer reduces internal resolution during sustained slow frames, switches to single-camera magnification at low resolution and gradually recovers when there is headroom.
+Start with **Auto** on a laptop. Enable Performance display under Settings to see frame rate and internal rendering width. Performance disables shadows. High adds a second camera for the view outside the optic. Cinematic raises the resolution ceiling and adds moving shadows at Deadfall. The renderer reduces internal resolution during sustained slow frames, switches to single-camera magnification at low resolution and gradually recovers when there is headroom.
 
 ## Quick start
 
@@ -72,6 +84,10 @@ The included Cloudflare Worker is an alternative to the shared test broker. From
 
 ## Credits
 
-The compressed Blender model pack includes independently animated weapon parts, a skinned operator and a first-person glove rig. Run `blender -b -t 2 -P art/kit.py` with Blender 4.3 from the project root to regenerate it, then rebuild. Runtime motion uses procedural joint poses and two-bone arm reach. Lightweight original models remain available if asset loading fails.
+The original Blender field kit contains the weapon parts, fallback operator and first-person glove rig. Regenerate with Blender 4.3 from the project root using `blender -b -t 2 -P art/kit.py`. Pack dist/kit.glb with gltfpack 0.25 using `-cc -kn -km -ke -noq`, then gzip with `gzip -9n` to assets/kit06.glb.gz. The included runtime models and textures are ready to use without Blender or a network connection.
 
-Original geometry and animation. Menu art, terrain materials, mountain panoramas, spruce foliage, wind, snow steps and other effects generated for this game. Three.js is distributed under the MIT license in the bundled script.
+- [Army Soldier in Desert Camouflage](https://mint.gg/free-3d-models/army-soldier-in-desert-camouflage) from Mint, CC0. The static source was repacked using gltfpack 0.25 with `-cc -noq -tc -tq 8 -ts 0.5`. Sierra supplies the weights, retint, equipment, motion and arm reach. Texture transcoding uses the included Basis Universal transcoder under [Apache 2.0](assets/BASIS-LICENSE.txt).
+- Poly Haven's [Snow 01](https://polyhaven.com/a/snow_01), [Snow 02](https://polyhaven.com/a/snow_02) and [Concrete Wall 007](https://polyhaven.com/a/concrete_wall_007), CC0. Selected 1K color, normal and roughness maps were converted to WebP at quality 83.
+- Menu art and map thumbnails are original generated illustrations. The older wood and fabric materials, mountain panoramas, spruce foliage, wind, steps and effects were generated for the game.
+
+meshoptimizer and Three.js is distributed under the MIT license in the bundled script.

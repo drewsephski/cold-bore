@@ -1,3 +1,4 @@
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -129,13 +130,12 @@ test("optic magnification respects arbitrary FOV and resolution recovers after G
   assert.ok(monitor.cap > low);
 });
 test("the published compressed GLB contains all moving parts and weighted skeletons", async () => {
-  const pack = readFileSync("assets/kit.glb.gz");
-  assert.deepEqual(pack, readFileSync("docs/kit.glb.gz"));
+  const pack = readFileSync("assets/kit06.glb.gz");
+  assert.deepEqual(pack, readFileSync("docs/kit06.glb.gz"));
   const bytes = gunzipSync(pack);
-  const { scene } = await new GLTFLoader().parseAsync(
-    Uint8Array.from(bytes).buffer,
-    "",
-  );
+  const { scene } = await new GLTFLoader()
+    .setMeshoptDecoder(MeshoptDecoder)
+    .parseAsync(Uint8Array.from(bytes).buffer, "");
   for (const name of [
     "Scout",
     "Lock",

@@ -35,7 +35,7 @@ try {
   const [host, guest] = await Promise.all([player(), player()]);
   await host.goto(base);
   await host.getByRole("button", { name: /private match/i }).click();
-  await host.locator("#mode").selectOption({ index: 1 });
+  await host.locator('#mode [data-opt="1"]').click();
   await host.locator("#go").click();
   const key = await host.locator("#invite").inputValue();
   assert.match(key, /^[A-Z2-9]{16}$/);

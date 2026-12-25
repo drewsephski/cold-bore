@@ -1,5 +1,7 @@
 import "./build.js";
 import { code } from "./src/net.js";
+import { readdir } from "node:fs/promises";
+const allowed = new Set(["game.js", "style.css", ...(await readdir("assets"))]);
 const rooms = new Map();
 const index = (await Bun.file("docs/index.html").text()).replace(
   "<body>",
@@ -23,27 +25,7 @@ const server = Bun.serve({
       return new Response(index, {
         headers: { "Content-Type": "text/html;charset=utf-8" },
       });
-    if (
-      ![
-        "kit.glb.gz",
-        "tile0.webp",
-        "tile1.webp",
-        "tile2.webp",
-        "tile3.webp",
-        "summit.webp",
-        "spruce.webp",
-        "steps.mp3",
-        "wind.mp3",
-        "ridge.webp",
-        "concrete.webp",
-        "game.js",
-        "style.css",
-        "cover.webp",
-        "field.mp3",
-        "zero.mp3",
-      ].includes(file)
-    )
-      return new Response("Not found", { status: 404 });
+    if (!allowed.has(file)) return new Response("Not found", { status: 404 });
     return new Response(Bun.file("docs/" + file));
   },
   websocket: {

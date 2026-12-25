@@ -1,3 +1,7 @@
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { fit, sierra } from "./sierra.js";
+import { engraving } from "./handling.js";
+import { gear } from "./equipment.js";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
@@ -11,15 +15,30 @@ export let fieldKit;
 export const tiles = [];
 export async function preload() {
   const loader = new T.TextureLoader();
-  const textures = ["tile0.webp", "tile1.webp", "tile2.webp", "tile3.webp"];
+  const textures = [
+    "snow_01_diff.webp",
+    "tile1.webp",
+    "tile2.webp",
+    "tile3.webp",
+    "snow_01_nor_gl.webp",
+    "snow_01_rough.webp",
+    "snow_02_diff.webp",
+    "concrete_wall_007_diff.webp",
+    "concrete_wall_007_nor_gl.webp",
+    "concrete_wall_007_rough.webp",
+  ];
+  const model = sierra().catch((e) => {
+    console.warn("Operator fallback", e);
+    return null;
+  });
   const maps = textures.map(async (url, i) => {
     const m = await loader.loadAsync(url);
-    m.colorSpace = T.SRGBColorSpace;
+    m.colorSpace = [4, 5, 8, 9].includes(i) ? T.NoColorSpace : T.SRGBColorSpace;
     m.wrapS = m.wrapT = T.MirroredRepeatWrapping;
     m.anisotropy = 4;
     tiles[i] = m;
   });
-  const file = await fetch("kit.glb.gz", {
+  const file = await fetch("kit06.glb.gz", {
     signal: AbortSignal.timeout(12000),
   });
   if (!file.ok) throw Error("Missing kit");
@@ -28,7 +47,9 @@ export async function preload() {
     data = await new Response(
       new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip")),
     ).arrayBuffer();
-  const { scene } = await new GLTFLoader().parseAsync(data, "");
+  const { scene } = await new GLTFLoader()
+    .setMeshoptDecoder(MeshoptDecoder)
+    .parseAsync(data, "");
   await Promise.all(maps);
   const mats = new Map();
   scene.traverse((o) => {
@@ -75,6 +96,11 @@ export async function preload() {
     o.material = mats.get(key);
     o.frustumCulled = !o.isSkinnedMesh;
   });
+  const recruit = await model;
+  if (recruit) {
+    fit(recruit, scene.getObjectByName("RangerRig"));
+    document.body.dataset.operator = "sierra";
+  }
   fieldKit = scene;
   return scene;
 }
@@ -93,7 +119,13 @@ function hand(side) {
       o.userData.sleeve = true;
     }
   });
-  return { glove, sleeve, fingers, side };
+  return {
+    glove,
+    sleeve,
+    fingers,
+    side,
+    thumb: glove.getObjectByName("Thumb"),
+  };
 }
 export function loadGun(slot, arms) {
   const gun = new T.Group(),
@@ -105,6 +137,7 @@ export function loadGun(slot, arms) {
     slide = slot === 1 ? part("Slide") : null;
   if (bolt) gun.add(bolt);
   if (slide) gun.add(slide);
+  if (arms) engraving(slide || body, slot);
   const hands = arms ? [hand(-1), hand(1)] : [];
   for (const h of hands) gun.add(h.glove, h.sleeve);
   gun.userData = { field: true, slot, mag, bolt, slide, hands };
@@ -133,6 +166,13 @@ export function loadGun(slot, arms) {
     );
     coat.position.set(0, 0.16, -0.006);
     body.add(coat);
+    if (!arms) {
+      const front = coat.clone();
+      front.rotation.y = PI;
+      front.scale.setScalar(1.19);
+      front.position.z = -0.635;
+      body.add(front);
+    }
     gun.userData.coat = coat;
   }
   animateGun(gun, { ammo: 5, cool: 0, kick: 0 });
@@ -167,10 +207,20 @@ export function animateGun(gun, p) {
   const { take, drop, rack, lift, pull } = actionPose(slot, p);
   const pistol = slot === 1,
     sniper = slot === 2;
+  const progress = p.reload
+    ? 1 - p.reload / (p.reloadLength || weapons[slot].reload)
+    : 0;
+  const seat =
+    smooth((progress - 0.61) / 0.07) - smooth((progress - 0.68) / 0.07);
+  const release =
+    smooth((progress - 0.26) / 0.11) - smooth((progress - 0.44) / 0.1);
   const dz = [-0.258, -0.045, -0.309, -0.25][slot];
   mag.position.set(
-    -drop * 0.082,
-    (sniper ? -0.109 : 0) - drop * (pistol ? 0.214 : 0.285),
+    -drop * (pistol ? 0.063 : 0.099) - release * 0.082,
+    (sniper ? -0.109 : 0) -
+      drop * (pistol ? 0.234 : 0.314) -
+      release * 0.146 +
+      seat * 0.009,
     (sniper ? dz : 0) + drop * (slot === 3 ? -0.093 : 0.054),
   );
   mag.rotation.set(
@@ -179,13 +229,18 @@ export function animateGun(gun, p) {
     drop * (p.emptyReload ? 0.67 : 0.21),
   );
   if (bolt) {
-    bolt.position.set(0, 0.038, -0.204 + 0.134 * pull);
-    bolt.rotation.z = lift * 0.99;
+    bolt.position.set(0, 0.038, -0.204 + 0.134 * (pull + rack));
+    bolt.rotation.z = (lift + rack) * 0.99;
   }
   if (slide)
     slide.position.z =
-      p.ammo === 0 ? 0.04 : Math.min(0.042, (p.kick || 0) * 1.55);
-  for (const { glove, sleeve, fingers, side: s } of hands) {
+      p.ammo === 0
+        ? 0.04 * (1 - smooth((progress - 0.81) / 0.06))
+        : 0.042 *
+            Math.sin(
+              Math.PI * clip((weapons[slot].interval - p.cool) / 0.086),
+            ) || 0;
+  for (const { glove, sleeve, fingers, thumb, side: s } of hands) {
     const left = s < 0;
     const hold = left && !pistol;
     const wrist = glove.position.set(
@@ -196,15 +251,21 @@ export function animateGun(gun, p) {
     if (left) {
       wrist.lerp(
         vec(
-          -0.079 - drop * 0.079,
+          -0.079 + mag.position.x,
           -0.137 + mag.position.y * 0.86,
           dz + 0.07 + drop * 0.035,
         ),
         take,
       );
-      wrist.lerp(vec(-0.082, 0.06, -0.1), rack);
+      if (!sniper) wrist.lerp(vec(-0.082, 0.06, -0.1), rack);
     } else if (bolt)
-      wrist.lerp(vec(0.177, 0.069 + 0.06 * lift, -0.102 + 0.131 * pull), lift);
+      wrist.lerp(
+        vec(0.162, 0.058 + 0.068 * (lift + rack), bolt.position.z + 0.088),
+        lift + rack,
+      );
+    const flex = left ? take + release * 0.23 : lift + rack;
+    thumb.rotation.x = 0.32 * flex;
+    thumb.rotation.z = -0.17 * flex;
     glove.rotation.set(
       hold ? -0.3 - 0.24 * take : -0.24 - 0.42 * lift,
       s * (hold ? 0.33 : 0.42),
@@ -213,7 +274,9 @@ export function animateGun(gun, p) {
     fingers.forEach(
       (f, i) =>
         (f.rotation.x =
-          -0.75 + 0.33 * take + 0.28 * lift + (!left && i === 0 ? 0.33 : 0)),
+          -0.82 +
+          (0.39 + i * 0.035) * flex +
+          (!left && i === 0 ? 0.46 - clip((p.kick || 0) * 36) * 0.41 : 0)),
     );
     sleeve.position.copy(wrist);
     const endpoint = vec(s * (left ? 0.438 : 0.292), -0.425, 0.238);
@@ -236,6 +299,7 @@ export function operator() {
       if (o.material.name === "camo") o.material = o.material.clone();
     }
   });
+  if (!skin.getObjectByName("Ranger")) gear(bones, tiles[3]);
   const guns = [0, 1, 2, 3].map((j) => loadGun(j, false));
   const flame = new T.Mesh(
     new T.OctahedronGeometry(0.08),
@@ -297,7 +361,7 @@ export function animateOperator(actor, p, t, hasBag, fall) {
     u.map = p.map;
     const colors =
       p.map === 3
-        ? [0xeceadd, 0xa1a69e, 0xb3a794, 0xb3c3d3]
+        ? [0xe0e9ea, 0xadbdbb, 0xd5cbbc, 0xbac8d7]
         : [0xaaa996, 0x8b8e85, 0x959fa2, 0x888169];
     actor.children[0].traverse((o) => {
       if (o.isMesh && o.material.name === "camo")
@@ -404,8 +468,12 @@ export function animateOperator(actor, p, t, hasBag, fall) {
     : 0;
   rig.position.set(
     0.065,
-    b.Hips.position.y + 0.532 - 0.14 * sprint - 0.19 * reload - 0.12 * low,
-    -0.221 + 0.087 * reload,
+    b.Hips.position.y +
+      (p.scope ? 0.579 : 0.486) -
+      0.14 * sprint -
+      0.19 * reload -
+      0.12 * low,
+    -0.261 + 0.074 * reload,
   );
   rig.rotation.set(
     p.pitch +
@@ -421,8 +489,8 @@ export function animateOperator(actor, p, t, hasBag, fall) {
     .invert();
   for (const side of ["L", "R"]) {
     const left = side === "L",
-      z = left ? [-0.421, -0.067, -0.522, -0.397][slot] : -0.073;
-    const point = vec(left ? -0.032 : 0.03, -0.068, z);
+      z = left ? [-0.451, -0.09, -0.564, -0.41][slot] : -0.118;
+    const point = vec(left ? -0.034 : 0.013, left ? -0.089 : -0.136, z);
     if (left)
       point.lerp(
         vec(
@@ -435,7 +503,7 @@ export function animateOperator(actor, p, t, hasBag, fall) {
     else if (slot === 2)
       point.lerp(
         vec(0.12, 0.09, weapon.userData.bolt.position.z),
-        actionPose(slot, p).lift,
+        actionPose(slot, p).lift + actionPose(slot, p).rack,
       );
     point
       .multiplyScalar(0.68)

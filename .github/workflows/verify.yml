@@ -1,36 +1,18 @@
-name: Prepare CC0 materials
+name: Verify deployed Sierra invite
 on: push
-permissions: {}
+permissions:
+  contents: read
 jobs:
-  collection:
+  live:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@v5
-      - run: |
-          mkdir scans
-          python3 - <<'PY'
-          import urllib.request as u,re,html,json
-          def get(url):
-            return u.urlopen(u.Request(url, headers={'User-Agent':'ColdBore/0.6 (github.com/drewsephski/cold-bore)'}),timeout=20).read()
-          site='https://mint.gg/free-3d-models/army-soldier-in-desert-camouflage'
-          try:
-            doc=get(site).decode()
-            url=next((html.unescape(s) for s in re.findall(r'https://[^"<>\s\\]+?\.glb',doc) if "army-soldier" in s),None)
-            print('model:',url,re.findall(r'.{0,60}\.glb.{0,15}',doc)[:4])
-            if url and (u.urlparse(url).hostname or '')=='mint.gg':
-              data=get(url)
-              if data.startswith(b'glTF'):open('scans/ranger.glb','wb').write(data)
-          except Exception as e:print('model',e)
-
-          PY
-          curl -fLsS https://github.com/zeux/meshoptimizer/releases/download/v0.25/gltfpack-ubuntu.zip -o /tmp/gltf.zip
-          unzip /tmp/gltf.zip
-          chmod +x ./gltfpack
-          ./gltfpack -i scans/ranger.glb -o scans/sierra.glb -cc -noq -tc -tq 8 -ts 0.5
-          ls -lh scans
-      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-node@v5
         with:
-          name: materials
-          path: scans/
-          retention-days: 1
+          node-version: 24
+      - run: npm ci
+      - name: Check the public bundle and follow a private invite
+        run: |
+          node scripts/live.mjs
+          node scripts/squad.mjs 1

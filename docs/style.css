@@ -642,3 +642,461 @@ main.ingame header {
 #roster .row:last-child {
   border: 0;
 }
+/* Sierra */
+:root {
+  --hot: #ff8852;
+  --rule: 1px solid #cfdfec28;
+  --edge: 5vw;
+}
+#art {
+  background: #131c21 url(hangar.webp) center 52% / cover no-repeat;
+  animation: none;
+}
+#shading {
+  background:
+    linear-gradient(90deg, #04090eef 0%, #0b1117bd 29%, #0b11171a 69%),
+    linear-gradient(0deg, #040a10ed, transparent 39%, #040b1038 85%, #040b10ad);
+}
+#showcase {
+  background: radial-gradient(ellipse, #08131b9e, transparent 72%);
+  border: none;
+  pointer-events: auto;
+  right: 1vw;
+  top: 10vh;
+  bottom: 12vh;
+  left: max(47vw, 550px);
+  overflow: hidden;
+}
+#showcase.portrait {
+  top: 0;
+  bottom: 0;
+  left: max(42vw, 482px);
+  mask-image: linear-gradient(black 64%, transparent 94%);
+}
+#showcase::before {
+  display: none;
+}
+#preview {
+  touch-action: none;
+  cursor: grab;
+}
+#preview:active {
+  cursor: grabbing;
+}
+#caption {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 3%;
+  width: max-content;
+  max-width: 91%;
+  font-size: 11px;
+  text-align: center;
+  line-height: 1.5;
+  padding: 8px 15px;
+  background: #090e12bd;
+  border-left: 2px solid var(--hot);
+}
+.portrait #caption {
+  bottom: 19%;
+  color: white;
+}
+header,
+footer {
+  z-index: 1;
+  pointer-events: none;
+}
+header button,
+footer button {
+  pointer-events: auto;
+}
+#locker,
+#career {
+  margin-left: clamp(14px, 3vw, 46px);
+}
+#panel,
+#panel:has(#loadout),
+#panel:has(#format),
+#panel:has(#roster),
+#panel:has(#stage) {
+  width: min(535px, 90vw);
+  border: var(--rule);
+  border-radius: 12px;
+  background: linear-gradient(120deg, #121a20fa, #0a0f14ef);
+  box-shadow: 0 18px 90px #0007;
+  scrollbar-color: #65717b transparent;
+  scrollbar-width: thin;
+  padding: clamp(16px, 3vh, 30px);
+  max-height: 76vh;
+}
+#panel:has(.tabs) {
+  width: min(600px, 90vw);
+}
+#panel h2 {
+  font-size: clamp(25px, 3.8vh, 40px);
+  text-transform: none;
+  letter-spacing: -0.04em;
+}
+#panel :is(p, label, .field, .back, .alt, .act, button, input) {
+  font-family: system-ui, sans-serif;
+  text-transform: none;
+  letter-spacing: 0;
+}
+#panel button,
+#panel input[type="text"] {
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 13px;
+}
+#panel :is(input, button):focus-visible {
+  outline: 2px solid #ffceac;
+  outline-offset: 2px;
+}
+#panel .act,
+#panel .alt {
+  padding: 12px 8px;
+  margin: 9px 0;
+}
+#panel .act {
+  font-size: 15px;
+}
+#panel .field,
+#panel label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  padding: 8px 0;
+  border-top: var(--rule);
+  font-size: 13px;
+  color: #d3dce2;
+  font-weight: 500;
+}
+#panel input[type="text"] {
+  background: #03080c87;
+  color: white;
+  padding: 11px 12px;
+  text-transform: none;
+}
+#panel input#invite {
+  font: 600 12px var(--mono);
+}
+#panel .back {
+  margin-top: 6px;
+}
+#panel .tabs {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+  margin: 12px 0 18px;
+}
+.tabs button {
+  padding: 9px 11px;
+  color: #b4bfc9;
+}
+.tabs button[aria-pressed="true"] {
+  background: #f5f6f6;
+  color: #10161a;
+}
+cb-choice,
+#panel #rules,
+#panel #format {
+  display: block;
+  position: relative;
+  width: auto;
+  max-width: 75%;
+}
+.segments,
+.turn {
+  display: flex;
+  gap: 3px;
+  background: #0005;
+  padding: 3px;
+  border: var(--rule);
+  border-radius: 8px;
+}
+#panel .segments button,
+.turn button,
+#panel .trigger,
+#panel .popup button {
+  padding: 8px 10px;
+  min-width: 0;
+  text-align: center;
+  font-size: 12px;
+  flex: auto;
+  color: #c1ccd4;
+}
+#panel .segments button:hover,
+#panel .popup button:hover,
+#panel .popup button:focus-visible,
+.turn button:hover,
+.tabs button:hover {
+  background-color: #ffffff14;
+  color: white;
+}
+#panel .segments button[aria-pressed="true"],
+#panel .popup button[aria-selected="true"] {
+  background-color: #35414b;
+  color: white;
+  box-shadow: inset 0 0 0 1px #ffffff23;
+}
+#panel .segments button[aria-pressed="true"] {
+  box-shadow: inset 0 -2px var(--hot);
+}
+#panel .trigger {
+  background: #ffffff08;
+  min-width: 175px;
+  border: var(--rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 22px;
+  color: white;
+}
+.trigger:after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid #a2b1bf;
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(45deg) translateY(-2px);
+}
+.popup {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 3px);
+  padding: 5px;
+  background: #202932;
+  border: 1px solid #49535b;
+  border-radius: 9px;
+  min-width: 100%;
+  z-index: 4;
+  box-shadow: 0 14px 44px #000a;
+}
+.popup.above {
+  top: auto;
+  bottom: calc(100% + 3px);
+}
+#panel .popup button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+}
+#panel .field.cards {
+  display: block;
+}
+#panel #stage,
+#panel #vote {
+  width: 100%;
+  max-width: none;
+}
+.cards .segments {
+  background: none;
+  border: 0;
+  padding: 0;
+  gap: 6px;
+  margin-top: 8px;
+}
+#panel .segments .card {
+  position: relative;
+  color: white;
+  text-shadow: 0 1px 4px #000;
+  background:
+    linear-gradient(#05080a10, #000c),
+    var(--image, none) center/cover;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  flex: 1;
+  padding: 5px 2px;
+  height: clamp(61px, 10vh, 95px);
+  box-shadow: inset 0 0 0 1px #ffffff2b;
+  font-size: clamp(10px, 1.2vw, 12px);
+}
+#panel .card[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--hot);
+}
+.card:hover {
+  filter: brightness(1.26);
+}
+.art0 {
+  --image: url(card0.webp);
+}
+.art1 {
+  --image: url(card1.webp);
+}
+.art2 {
+  --image: url(card2.webp);
+}
+.art3 {
+  --image: url(card3.webp);
+}
+.card[data-votes]:not([data-votes=""])::after {
+  content: attr(data-votes);
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  background: #15171bf2;
+  padding: 2px 6px;
+  border-radius: 10px;
+}
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  position: relative;
+}
+.switch:after {
+  content: "";
+  width: 38px;
+  height: 22px;
+  border-radius: 15px;
+  background: #444f57;
+}
+.switch[aria-checked="true"]:after {
+  background: var(--hot);
+}
+.switch:before {
+  position: absolute;
+  right: 19px;
+  border-radius: 100%;
+  width: 16px;
+  height: 16px;
+  content: "";
+  background: white;
+  transition: transform 0.13s;
+}
+.switch[aria-checked="true"]:before {
+  transform: translateX(16px);
+  background: #121415;
+}
+#panel input[type="range"] {
+  appearance: none;
+  width: 44%;
+  margin-left: auto;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: linear-gradient(
+      to right,
+      var(--hot) var(--fill),
+      #ffffff20 var(--fill)
+    )
+    center/100% 4px no-repeat;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 0 3px #ffffff20;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: white;
+}
+#panel output {
+  font: 600 13px var(--mono);
+  width: 55px;
+  text-align: right;
+}
+#timer {
+  position: fixed;
+  top: 14%;
+  left: 50%;
+  transform: translateX(-50%);
+  font: 600 14px var(--mono);
+  padding: 10px 18px;
+  background: #101820ea;
+  color: white;
+  border-radius: 6px;
+}
+#panel .seat .key {
+  margin-left: auto;
+  font-size: 11px;
+}
+@media (max-height: 600px) {
+  #panel,
+  #panel:has(#stage),
+  #panel:has(#loadout),
+  #panel:has(#roster) {
+    max-height: 73vh;
+  }
+  footer {
+    bottom: 2vh;
+    padding-top: 1vh;
+  }
+  header {
+    top: 2vh;
+  }
+}
+@media (max-width: 650px) {
+  #record,
+  footer span {
+    display: none;
+  }
+  footer button {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  #panel .field {
+    flex-wrap: wrap;
+  }
+  cb-choice {
+    max-width: 100%;
+  }
+  .tabs button {
+    padding: 7px;
+  }
+  .segments {
+    flex-wrap: wrap;
+  }
+  #panel .segments button {
+    padding: 7px 6px;
+  }
+}
+#panel #quality {
+  max-width: 88%;
+}
+#panel #quality button {
+  padding: 8px;
+}
+#panel:has(#stage) .back,
+#panel:has(#roster) .back,
+#panel:has(#code) .back {
+  position: absolute;
+  right: 24px;
+  top: 16px;
+  margin: 0;
+  color: #dfebf2;
+  font-size: 12px;
+}
+#panel:has(#stage) .eyebrow,
+#panel:has(#roster) .eyebrow {
+  max-width: 81%;
+}
+#panel:has(#stage) .field,
+#panel:has(#roster) .field {
+  padding: 6px 0;
+}
+#panel:has(#stage) h2 {
+  margin: 6px 0;
+}
+#panel:has(#stage) .act,
+#panel:has(#stage) .alt {
+  margin: 7px 0;
+}
+#panel #stage .segments button,
+#panel #vote .segments button {
+  padding: 5px 2px;
+}
+@media (max-width: 650px) {
+  #panel #quality {
+    max-width: 100%;
+  }
+}

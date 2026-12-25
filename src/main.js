@@ -1,7 +1,7 @@
 import { Trigger, consume } from "./protocol.js";
 import { magnifications, reticles } from "./optics.js";
 import { preload } from "./fieldkit.js";
-const homeButtons = document.querySelectorAll("#home button");
+const homeButtons = document.querySelectorAll("#home button,#career,#locker");
 homeButtons.forEach((b) => (b.disabled = true));
 const ready = Promise.race([
   preload(),
@@ -15,7 +15,9 @@ const ready = Promise.race([
     document.body.dataset.kit = "basic";
     notice("Using lightweight models");
   })
-  .finally(() => homeButtons.forEach((b) => (b.disabled = false)));
+  .finally(() =>
+    homeButtons.forEach((b) => (b.disabled = !!game || !!channel)),
+  );
 const taps = new Trigger();
 import { party, voted } from "./party.js";
 import {
@@ -140,9 +142,11 @@ function device(index) {
   look.reset();
 }
 function display(operator = false) {
-  if (innerWidth < 960) return;
+  if (innerWidth < 960 || !document.body.dataset.kit) return;
   try {
     armory ??= new Armory($("preview"));
+    partySize = 1;
+    $("showcase").classList.toggle("portrait", operator);
     preview = operator ? "operator" : "weapon";
     $("showcase").hidden = false;
     $("caption").textContent = operator
@@ -374,7 +378,8 @@ function menu(title, body, back = home, tag = "Cold Bore") {
   $("showcase").hidden = true;
   preview = false;
   binding = null;
-  $("career").disabled = !!game || !!channel;
+  $("locker").disabled = $("career").disabled =
+    !!game || !!channel || !document.body.dataset.kit;
   $("settingsBtn").disabled = !!(finished || (channel && !game));
   $("help").disabled = !!(channel && !game);
   ui.hidden = false;
@@ -399,7 +404,7 @@ function home() {
   preview = false;
   $("showcase").hidden = true;
   binding = null;
-  $("career").disabled = false;
+  $("locker").disabled = $("career").disabled = !document.body.dataset.kit;
   game = null;
   finished = false;
   paused = false;
@@ -410,6 +415,9 @@ function home() {
   ui.className = "";
   panel.hidden = true;
   $("home").hidden = false;
+  if (document.body.dataset.kit)
+    homeButtons.forEach((b) => (b.disabled = false));
+  if (document.body.dataset.kit) display(true);
   $("record").textContent =
     wins + losses ? wins + " W   /   " + losses + " L" : "";
   if (location.hash)
@@ -419,19 +427,67 @@ function home() {
 }
 const action = (label, name = "go", type = "act") =>
   '<button class="' + type + '" id="' + name + '">' + label + "</button>";
-const select = (name, label, opts, v) =>
-  "<label>" +
-  label +
-  '<select id="' +
-  name +
-  '">' +
-  opts
-    .map(
-      (o, j) =>
-        "<option " + (j === v ? "selected" : "") + ">" + o + "</option>",
-    )
-    .join("") +
-  "</select></label>";
+import { select, sections } from "./controls.js";
+import { Trial, presets } from "./benchmark.js";
+let trial,
+  partySize = 1;
+function runTrial() {
+  if (game || channel || trial) return;
+  mode = "duel";
+  if (!prepare()) return;
+  trial = new Trial(view);
+  ui.hidden = true;
+  $("timer").hidden = false;
+}
+function endTrial(result) {
+  trial = null;
+  $("timer").hidden = true;
+  if (!result) return settings();
+  const {
+    fps,
+    low,
+    ms,
+    draws,
+    triangles,
+    width,
+    height,
+    quality,
+    recommendation,
+  } = result;
+  menu(
+    "Benchmark",
+    [
+      ["Average", fps + " fps"],
+      ["1% low", low + " fps"],
+      ["Frame time", ms + " ms"],
+      ["Draw calls / frame", draws],
+      ["Triangles / frame", triangles.toLocaleString()],
+      ["Final resolution", width + " × " + height],
+      ["Recommended", presets[recommendation]],
+    ]
+      .map(
+        ([label, value]) =>
+          '<div class="row">' + label + "<kbd>" + value + "</kbd></div>",
+      )
+      .join("") +
+      action("Use " + presets[recommendation], "applyPreset") +
+      action("Run again", "retry", "alt"),
+    () => settings(),
+    "Deadfall   /   4 players   /   " +
+      (prefs.quality === 4 ? "Auto · " : "") +
+      presets[quality],
+  );
+  $("applyPreset").onclick = () => {
+    prefs.quality = recommendation;
+    save();
+    view.configure(prefs);
+    settings();
+  };
+  $("retry").onclick = runTrial;
+}
+document.addEventListener("visibilitychange", () => {
+  if (trial) trial.last = null;
+});
 let selection = { format: 0, rule: 0, map: 3 },
   matchOptions,
   remote = [],
@@ -552,6 +608,16 @@ function squad(key) {
             channel.ready();
           };
         }
+        if (!preview) display(true);
+        partySize = seats.length;
+        if (preview)
+          $("caption").textContent = seats
+            .map((p) => alias(p.name))
+            .join("    /    ");
+        for (const [n, b] of $("vote").options.entries())
+          b.dataset.votes = String(
+            seats.filter((p) => p.vote === (n ? n - 1 : null)).length || "",
+          );
         $("roomDesc").textContent =
           rules[settings.rule] +
           "   /   " +
@@ -579,7 +645,22 @@ function squad(key) {
                 ? "HOST"
                 : "JOINED"
             : "—";
-          item.append(label, status);
+          item.append(label);
+          if (
+            host &&
+            player &&
+            settings.format === 1 &&
+            j % 2 &&
+            seats.length >= 3
+          ) {
+            const swap = document.createElement("button");
+            swap.className = "key";
+            swap.textContent = "Team up";
+            swap.ariaLabel = "Team up with " + alias(player.name);
+            swap.onclick = () => channel.partner(j);
+            item.append(swap);
+          }
+          item.append(status);
           $("roster").append(item);
         }
         $("go").textContent = own.ready ? "Cancel ready" : "Ready up";
@@ -615,7 +696,9 @@ function squad(key) {
         }
         remote[j] = next;
         expiry[j] = performance.now() + 650;
-        latencies[j] = clamp(Number(m.ping) || 0, 0, 180) + 65;
+        latencies[j] =
+          clamp(Number(m.ping) || 0, 0, 180) +
+          clamp(Number(m.buffer) || 65, 50, 115);
       },
       state(g) {
         if (game && id > 0) message({ type: "state", g });
@@ -1266,6 +1349,22 @@ function career() {
     $("recent").textContent = "Complete a match to see your history.";
 }
 $("career").onclick = career;
+$("locker").onclick = () => {
+  menu(
+    "Armory",
+    chooser() +
+      '<div class="turn"><button id="prevGun">← Previous</button><button id="nextGun">Next →</button></div><p>Select your starting weapon for bank heist. Sniper battles use the M-24.</p>' +
+      action("Play bank heist"),
+    home,
+    "Loadout   /   Press 1–4",
+  );
+  pick();
+  $("prevGun").onclick = () =>
+    $("loadout").querySelectorAll("button")[(chosen + 3) % 4].click();
+  $("nextGun").onclick = () =>
+    $("loadout").querySelectorAll("button")[(chosen + 1) % 4].click();
+  $("go").onclick = () => configure("heist");
+};
 function settings() {
   if (finished || (channel && !game)) return;
   menu(
@@ -1278,12 +1377,7 @@ function settings() {
       '"></label>' +
       select("aimMode", "Space to aim", ["Toggle", "Hold"], toggle ? 0 : 1) +
       select("replays", "Shot replays", ["On", "Off"], replays ? 0 : 1) +
-      select(
-        "quality",
-        "Graphics",
-        ["Performance", "Balanced", "High", "Cinematic"],
-        prefs.quality,
-      ) +
+      select("quality", "Preset", [...presets, "Auto"], prefs.quality) +
       select(
         "power",
         "Magnification",
@@ -1314,9 +1408,41 @@ function settings() {
             '"></label>',
         )
         .join("") +
-      action("Key bindings", "bind", "alt"),
+      action("Key bindings", "bind", "alt") +
+      select("scale", "HUD text", ["Standard", "Larger"], +!!prefs.large) +
+      select("motion", "Weapon motion", ["Full", "Reduced"], +!!prefs.reduced) +
+      (!game && !channel
+        ? action("Run 30-second benchmark", "benchmark")
+        : "") +
+      action("Restore settings", "defaults", "alt"),
     game ? pause : home,
   );
+  sections(panel, "Graphics");
+  if ($("benchmark")) $("benchmark").onclick = () => ready.then(runTrial);
+  $("scale").onchange = (e) => {
+    prefs.large = !!e.target.selectedIndex;
+    apply();
+  };
+  $("motion").onchange = (e) => {
+    prefs.reduced = !!e.target.selectedIndex;
+    apply();
+  };
+  $("defaults").onclick = () => {
+    if ($("defaults").textContent === "Restore settings") {
+      $("defaults").textContent = "Confirm reset · keep records and bindings";
+      return;
+    }
+    const { past, totals, skin, binds } = prefs;
+    prefs = { ...structuredClone(defaults), past, totals, skin, binds };
+    prefs.optics = [prefs.ads.slice(), prefs.ads.slice()];
+    device(0);
+    toggle = replays = true;
+    volume = 0.65;
+    mute = false;
+    soundIcon();
+    apply();
+    settings();
+  };
   $("bind").onclick = remap;
   function apply() {
     save();
@@ -1370,6 +1496,8 @@ function settings() {
     device(e.target.selectedIndex);
     weapons.forEach((_, j) => ($("ads" + j).value = prefs.ads[j]));
     $("sensitivity").value = sense;
+    for (const s of panel.querySelectorAll("#sensitivity,[id^=ads]"))
+      s.dispatchEvent(new Event("input"));
     save();
   };
   $("sensitivity").oninput = (e) => {
@@ -1423,6 +1551,12 @@ window.onblur = () => {
   }
 };
 document.onkeydown = (e) => {
+  if (trial) {
+    if (e.code === "Escape") endTrial();
+    return;
+  }
+  if (!game && e.target.matches("input[type=text]") && e.code !== "Escape")
+    return;
   if (binding) {
     e.preventDefault();
     if (e.code === "Escape") return remap();
@@ -1566,8 +1700,25 @@ function frame(now) {
   const delta = Math.min(elapsed, 0.16);
   if (view) view.realDelta = elapsed;
   previous = now;
+  if (trial) {
+    const result = trial.frame(now, view);
+    $("timer").textContent =
+      (trial.elapsed < 2000
+        ? "Warming up"
+        : "Benchmark   /   " +
+          Math.max(0, Math.ceil(32 - trial.elapsed / 1000)) +
+          " s") + "    ·    Esc to cancel";
+    if (result) endTrial(result);
+    return;
+  }
   if (preview && !game && !ui.hidden)
-    armory?.draw(now, chosen, preview === "operator");
+    armory?.draw(
+      now,
+      preview === "operator" ? 2 : chosen,
+      preview === "operator",
+      partySize,
+      prefs.reduced,
+    );
   outdoor(game && game.map === 3 && !finished && (!paused || channel));
   if (!game || finished || (paused && !channel)) return;
   controls();
@@ -1696,6 +1847,7 @@ function frame(now) {
   ) {
     channel.send({
       type: "input",
+      ...(group() ? { buffer: Math.round(prediction.delay) } : {}),
       input: taps.packet(input, game.players[id].ack || 0, now),
       round: game.round,
       life: game.players[id].life,
@@ -1750,5 +1902,10 @@ soundIcon();
 const invite = location.hash.slice(1).toUpperCase();
 if (/^(?:[A-Z2-9]{8}|[A-Z2-9]{16}|[A-Z2-9]{20})$/.test(invite))
   ready.then(() => online(invite));
-else home();
+else {
+  home();
+  ready.then(() => {
+    if (!$("home").hidden) display(true);
+  });
+}
 requestAnimationFrame(frame);
