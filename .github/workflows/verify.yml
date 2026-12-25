@@ -11,7 +11,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - run: npm ci && npm test
+      - run: npm ci && npm test && npm run build && node scripts/portable.mjs
   relay:
     runs-on: ubuntu-latest
     timeout-minutes: 3

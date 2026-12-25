@@ -11,6 +11,7 @@ import { formats, mapsList, rivalScore, team } from "./rules.js";
 import { Tape } from "./tape.js";
 import { weapons, sniper } from "./arsenal.js";
 import { playback, Director } from "./replay.js";
+import { handling, Haze } from "./handling.js";
 import * as T from "three";
 import { arena } from "./scene.js";
 import {
@@ -34,6 +35,7 @@ export class View {
       antialias: true,
       powerPreference: "high-performance",
     });
+    this.haze = new Haze();
     this.renderer.autoClear = false;
     this.renderer.info.autoReset = false;
     this.renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -71,6 +73,7 @@ export class View {
     this.flash = 0;
     this.quality = 1;
     this.fov = 68;
+    this.haze.clear();
     this.marks = [];
 
     this.renderer.shadowMap.enabled = true;
@@ -139,6 +142,7 @@ export class View {
   }
   resetEffects() {
     for (const mark of this.marks) mark.removeFromParent();
+    this.haze.clear();
     this.marks = [];
   }
   load(mode, map = 0, wings = false) {
@@ -173,6 +177,8 @@ export class View {
   }
   effect(e, id) {
     if (e.type === "fire") {
+      if (this.quality && Number.isFinite(e.x))
+        this.haze.puff(this.scene, e, this.cam, e.id === id);
       if (e.id === id) {
         this.flash = 0.075;
         if (e.slot === sniper) this.shellDelay = 0.63;
@@ -379,6 +385,7 @@ export class View {
       o.removeFromParent();
       return false;
     });
+    this.haze.frame(delta);
     this.renderer.clear();
     const screen =
       live &&
@@ -470,7 +477,9 @@ export class View {
         input.inspect && !p.scope && !p.reload && !p.draw && !p.using;
       this.inspect = mix(this.inspect || 0, inspect ? 1 : 0, rate);
       const show = this.inspect;
-      const hide = p.draw / wpn.draw;
+      const clip = handling(p);
+      const hide = T.MathUtils.smoothstep(p.draw / wpn.draw, 0, 1);
+      const motion = this.reduced ? 0.25 : 1;
       const raise = [0.154, 0.078, 0.16, 0.147][p.weapon],
         side = p.weapon === 1 ? 0.152 : 0.228;
       const rise = p.weapon === 1 ? 0.226 : 0.29;
@@ -478,7 +487,12 @@ export class View {
       const sway = Math.sin(p.walk) * 0.011 * bob * (this.reduced ? 0.2 : 1);
 
       gun.position.set(
-        side * (1 - z) + sway - this.inertia * (1 - z) + show * 0.04,
+        side * (1 - z) +
+          sway -
+          this.inertia * (1 - z) * motion +
+          show * 0.04 +
+          clip.lateral +
+          clip.settle * 0.048,
         -mix(rise, raise, z) +
           Math.cos(p.walk * 2) * bob * 0.009 +
           tilt * 0.086 +
@@ -487,11 +501,18 @@ export class View {
           lower * 0.09 +
           show * 0.17 -
           hide * 0.39,
-        -depth + p.kick * 1.6 - show * 0.24 - tilt * 0.17 - lift * 0.105,
+        -depth +
+          p.kick * 1.6 -
+          show * 0.24 -
+          clip.push -
+          lift * 0.105 +
+          clip.echo,
       );
       gun.rotation.set(
         0.044 * (1 - z) +
-          p.kick * 1.15 -
+          p.kick * 1.15 +
+          clip.tilt +
+          motion * (clip.echo * 0.79 - clip.settle * 0.081) -
           0.26 * hide -
           lower * 0.59 +
           show * 0.11,
@@ -500,7 +521,7 @@ export class View {
           tilt * 0.34 +
           show * (1.25 + 0.21 * Math.sin(t * 2)),
         -0.057 * (1 - z) -
-          0.93 * tilt +
+          clip.cant +
           lift * 0.32 -
           0.29 * hide -
           p.lean * 0.048 +

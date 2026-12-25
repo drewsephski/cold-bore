@@ -1,5 +1,6 @@
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { fit, sierra } from "./sierra.js";
+import { engraving } from "./handling.js";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
@@ -117,7 +118,13 @@ function hand(side) {
       o.userData.sleeve = true;
     }
   });
-  return { glove, sleeve, fingers, side };
+  return {
+    glove,
+    sleeve,
+    fingers,
+    side,
+    thumb: glove.getObjectByName("Thumb"),
+  };
 }
 export function loadGun(slot, arms) {
   const gun = new T.Group(),
@@ -129,6 +136,7 @@ export function loadGun(slot, arms) {
     slide = slot === 1 ? part("Slide") : null;
   if (bolt) gun.add(bolt);
   if (slide) gun.add(slide);
+  if (arms) engraving(slide || body, slot);
   const hands = arms ? [hand(-1), hand(1)] : [];
   for (const h of hands) gun.add(h.glove, h.sleeve);
   gun.userData = { field: true, slot, mag, bolt, slide, hands };
@@ -191,10 +199,20 @@ export function animateGun(gun, p) {
   const { take, drop, rack, lift, pull } = actionPose(slot, p);
   const pistol = slot === 1,
     sniper = slot === 2;
+  const progress = p.reload
+    ? 1 - p.reload / (p.reloadLength || weapons[slot].reload)
+    : 0;
+  const seat =
+    smooth((progress - 0.61) / 0.07) - smooth((progress - 0.68) / 0.07);
+  const release =
+    smooth((progress - 0.26) / 0.11) - smooth((progress - 0.44) / 0.1);
   const dz = [-0.258, -0.045, -0.309, -0.25][slot];
   mag.position.set(
-    -drop * 0.082,
-    (sniper ? -0.109 : 0) - drop * (pistol ? 0.214 : 0.285),
+    -drop * (pistol ? 0.063 : 0.099) - release * 0.082,
+    (sniper ? -0.109 : 0) -
+      drop * (pistol ? 0.234 : 0.314) -
+      release * 0.146 +
+      seat * 0.009,
     (sniper ? dz : 0) + drop * (slot === 3 ? -0.093 : 0.054),
   );
   mag.rotation.set(
@@ -203,13 +221,18 @@ export function animateGun(gun, p) {
     drop * (p.emptyReload ? 0.67 : 0.21),
   );
   if (bolt) {
-    bolt.position.set(0, 0.038, -0.204 + 0.134 * pull);
-    bolt.rotation.z = lift * 0.99;
+    bolt.position.set(0, 0.038, -0.204 + 0.134 * (pull + rack));
+    bolt.rotation.z = (lift + rack) * 0.99;
   }
   if (slide)
     slide.position.z =
-      p.ammo === 0 ? 0.04 : Math.min(0.042, (p.kick || 0) * 1.55);
-  for (const { glove, sleeve, fingers, side: s } of hands) {
+      p.ammo === 0
+        ? 0.04 * (1 - smooth((progress - 0.81) / 0.06))
+        : 0.042 *
+            Math.sin(
+              Math.PI * clip((weapons[slot].interval - p.cool) / 0.086),
+            ) || 0;
+  for (const { glove, sleeve, fingers, thumb, side: s } of hands) {
     const left = s < 0;
     const hold = left && !pistol;
     const wrist = glove.position.set(
@@ -220,15 +243,21 @@ export function animateGun(gun, p) {
     if (left) {
       wrist.lerp(
         vec(
-          -0.079 - drop * 0.079,
+          -0.079 + mag.position.x,
           -0.137 + mag.position.y * 0.86,
           dz + 0.07 + drop * 0.035,
         ),
         take,
       );
-      wrist.lerp(vec(-0.082, 0.06, -0.1), rack);
+      if (!sniper) wrist.lerp(vec(-0.082, 0.06, -0.1), rack);
     } else if (bolt)
-      wrist.lerp(vec(0.177, 0.069 + 0.06 * lift, -0.102 + 0.131 * pull), lift);
+      wrist.lerp(
+        vec(0.162, 0.058 + 0.068 * (lift + rack), bolt.position.z + 0.088),
+        lift + rack,
+      );
+    const flex = left ? take + release * 0.23 : lift + rack;
+    thumb.rotation.x = 0.32 * flex;
+    thumb.rotation.z = -0.17 * flex;
     glove.rotation.set(
       hold ? -0.3 - 0.24 * take : -0.24 - 0.42 * lift,
       s * (hold ? 0.33 : 0.42),
@@ -237,7 +266,9 @@ export function animateGun(gun, p) {
     fingers.forEach(
       (f, i) =>
         (f.rotation.x =
-          -0.75 + 0.33 * take + 0.28 * lift + (!left && i === 0 ? 0.33 : 0)),
+          -0.82 +
+          (0.39 + i * 0.035) * flex +
+          (!left && i === 0 ? 0.46 - clip((p.kick || 0) * 36) * 0.41 : 0)),
     );
     sleeve.position.copy(wrist);
     const endpoint = vec(s * (left ? 0.438 : 0.292), -0.425, 0.238);

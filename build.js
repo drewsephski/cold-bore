@@ -70,7 +70,7 @@ const offline = html
     () =>
       "<script>/*" +
       lic +
-      "*/\\n" +
+      "*/\n" +
       js.replaceAll("</script", "<\\/script") +
       "</script>",
   );
