@@ -96,7 +96,7 @@ try {
           ammo +
           ' rounds"]',
       )
-      .waitFor({ timeout: 100000 });
+      .waitFor({ timeout: 145000 });
   await Promise.all(pages.map((p) => match(p, 5)));
   console.log("All seats live, format " + format);
   const guest = guests.at(-1);

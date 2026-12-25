@@ -49,7 +49,11 @@ export async function preload() {
         m.color.setScalar(camo ? 1.27 : steel ? 1.28 : 1);
         m.bumpMap = tiles[steel ? 2 : 3];
         m.bumpScale = steel ? 0.00032 : 0.00062;
-        if (steel) m.roughnessMap = tiles[2];
+        if (steel) {
+          m.roughnessMap = tiles[2];
+          m.roughness = 0.87;
+          m.bumpScale = 0.0013;
+        }
       } else {
         m.emissive.setHex(0x0f232d);
         m.envMapIntensity = 1.7;
@@ -227,7 +231,10 @@ export function operator() {
     bones = {};
   skin.traverse((o) => {
     if (o.isBone) bones[o.name] = o;
-    if (o.isMesh) o.castShadow = true;
+    if (o.isMesh) {
+      o.castShadow = true;
+      if (o.material.name === "camo") o.material = o.material.clone();
+    }
   });
   const guns = [0, 1, 2, 3].map((j) => loadGun(j, false));
   const flame = new T.Mesh(
@@ -285,6 +292,18 @@ function reach(b, side, target) {
 export function animateOperator(actor, p, t, hasBag, fall) {
   const u = actor.userData,
     { bones: b, rig, bag, flame, shadow } = u;
+  if (u.player !== p.id || u.map !== p.map) {
+    u.player = p.id;
+    u.map = p.map;
+    const colors =
+      p.map === 3
+        ? [0xeceadd, 0xa1a69e, 0xb3a794, 0xb3c3d3]
+        : [0xaaa996, 0x8b8e85, 0x959fa2, 0x888169];
+    actor.children[0].traverse((o) => {
+      if (o.isMesh && o.material.name === "camo")
+        o.material.color.setHex(colors[p.id ?? 0]);
+    });
+  }
   const dt = t - u.time;
   u.time = t;
   const alpha = dt > 0 && dt < 0.4 ? 1 - Math.exp(-14 * dt) : 1;
@@ -338,8 +357,18 @@ export function animateOperator(actor, p, t, hasBag, fall) {
     const s = side === "L" ? -1 : 1,
       phase = walk + (s > 0 ? PI : 0),
       v = Math.sin(phase) * stride;
+    const footSide = s * 0.15 + v * sx * 0.26,
+      forward = v * sz * 0.29;
+    const fx = p.x + footSide * Math.cos(p.yaw) + forward * Math.sin(p.yaw),
+      fz = p.z + footSide * Math.sin(p.yaw) - forward * Math.cos(p.yaw);
+    const rise = T.MathUtils.clamp(
+      floorY(fx, fz, p.map) - floor,
+      -0.105,
+      0.105,
+    );
     const knee =
       0.09 +
+      Math.max(0, rise) * 4.2 +
       low * 2.29 +
       Math.max(0, Math.cos(phase)) * stride * (0.91 - 0.6 * low) +
       fall * (s > 0 ? 0.52 : 1.05);
@@ -351,7 +380,20 @@ export function animateOperator(actor, p, t, hasBag, fall) {
       s * (0.091 + low * 0.22) + v * sx * 0.47,
     );
     rotate(b["Knee" + side], -knee);
-    rotate(b["Foot" + side], knee - angle, 0, -v * sx * 0.29);
+    const slope =
+      (floorY(fx + 0.12 * Math.sin(p.yaw), fz - 0.12 * Math.cos(p.yaw), p.map) -
+        floorY(
+          fx - 0.12 * Math.sin(p.yaw),
+          fz + 0.12 * Math.cos(p.yaw),
+          p.map,
+        )) /
+      0.24;
+    rotate(
+      b["Foot" + side],
+      knee - angle + Math.atan(slope),
+      0,
+      -v * sx * 0.29,
+    );
   }
   const slot = p.weapon,
     weapon = u.guns[slot];
@@ -404,7 +446,12 @@ export function animateOperator(actor, p, t, hasBag, fall) {
     reach(b, side, point);
   }
   bag.visible = !!hasBag;
-  bag.position.set(0, b.Hips.position.y + 0.36, 0.287);
+  bag.position.set(
+    0.026 * Math.sin(walk) * stride,
+    b.Hips.position.y + 0.36 + Math.cos(walk * 2) * 0.016 * stride,
+    0.287,
+  );
+  bag.rotation.set(pitch, turn * 0.36, lean);
   flame.position.z = [-0.89, -0.3, -1.445, -0.662][slot];
   flame.visible = p.hp > 0 && p.kick > 0.015;
 }

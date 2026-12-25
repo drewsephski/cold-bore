@@ -106,7 +106,7 @@ export function deadfall(rand, label) {
       box(c, x, y + dy, z, w + margin, thick, d + margin);
     if (!b.base) shade(x, altitude(x, z), z, w + 0.82, d + 0.82);
     if (k === "fir") {
-      box(0x453b32, x, y, z, w, h, d);
+      box(0x453b32, x, y - h * 0.33, z, w * 0.77, h * 0.34, d * 0.77);
       continue;
     }
     if (k === "hotel") {
@@ -142,6 +142,24 @@ export function deadfall(rand, label) {
         band(dark, yy - y - 1.38, 0.24, 0.9);
         band(frost, yy - y - 1.23, 0.08, 1);
       }
+      for (let i = -3; i <= 3; i++)
+        for (const side of [-1, 1])
+          for (let j of [-1, 1]) {
+            const a = wide ? x + side * (w * 0.5 + 0.01) : x + i * 2.01;
+            const b = wide ? z + i * 2.01 : z + side * (d * 0.5 + 0.01);
+            const yy = y + j * 1.62;
+            const panel = rand() < 0.17 ? glow : box;
+            panel(
+              panel === glow ? 0xffbb77 : 0x263e4c,
+              a,
+              yy,
+              b,
+              wide ? 0.072 : 1.74,
+              2.12,
+              wide ? 1.74 : 0.072,
+            );
+            box(dark, a, yy, b, wide ? 0.12 : 0.052, 2.14, wide ? 0.052 : 0.12);
+          }
       band(truss, h * 0.5, 0.35, 0.8);
       band(frost, h * 0.5 + 0.22, 0.14, 1);
       box(dark, x + 1, y + 4, z, 2.6, 1.43, 3);
@@ -198,6 +216,49 @@ export function deadfall(rand, label) {
       band(frost, h / 2, 0.116, 0.09);
       box(red, x, y, z, w + 0.11, 0.19, d + 0.12);
     } else if (k === "wall") band(frost, h / 2, 0.15, 0.08);
+  }
+  // Metal snow fencing and an illuminated communications relay above the pass.
+  for (const s of [-1, 1]) {
+    const x = s * 51,
+      z = -102;
+    for (let j = 0; j < 14; j++) {
+      const w = 3.1 - j * 0.128,
+        y = 4 + j * 2.4;
+      for (let k of [-1, 1]) {
+        box(truss, x + k * w, y, z, 0.17, 2.61, 0.16, 0, 0, k * 0.053);
+        box(
+          truss,
+          x,
+          y,
+          z,
+          0.093,
+          Math.hypot(2 * w, 2.4),
+          0.095,
+          0,
+          0,
+          Math.atan2(w * 2, 2.4) * k,
+        );
+      }
+      if (j % 4 === 0) glow(0xff5529, x, y + 1.1, z, 0.34, 0.19, 0.34);
+    }
+    box(truss, x, 37, z, 0.23, 7, 0.22);
+    glow(0xff6133, x, 40.5, z, 0.41, 0.36, 0.41);
+    for (let j = 0; j < 3; j++)
+      box(frost, x - 0.9, 33 + j * 1.9, z, 0.66, 1.36, 0.48);
+    for (let j = 0; j < 34; j++) {
+      const u = 2.45 * j - 39;
+      box(dark, u, 4.55, s * 90, 0.17, 1.58, 0.13);
+      for (let i = 0; i < 3; i++)
+        box(
+          i === 2 ? red : truss,
+          u,
+          4.37 + i * 0.4,
+          s * 90,
+          2.49,
+          0.14,
+          0.096,
+        );
+    }
   }
   const panes = windows.map((b) => {
     const mesh = new T.Mesh(
@@ -388,6 +449,17 @@ export function deadfall(rand, label) {
   );
   scene.add(drift);
   scene.userData.animate = (g, q, id) => {
+    const size = q >= 2 ? 2048 : 1024;
+    if (size !== sun.shadow.mapSize.x) {
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+      sun.shadow.mapSize.set(size, size);
+      sun.shadow.needsUpdate = true;
+    }
+    if (sun.shadow.autoUpdate !== (q === 3)) {
+      sun.shadow.autoUpdate = q === 3;
+      sun.shadow.needsUpdate = true;
+    }
     sky.position.set(g.players[id].x, 0, g.players[id].z);
     wind.value = g.time;
     drift.visible = q > 0;

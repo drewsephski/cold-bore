@@ -46,6 +46,7 @@ try {
   await shot("duplex");
   await p.keyboard.press("f");
   await p.locator('#world[aria-label*="1 shots"]').waitFor();
+  await shot("cycle");
   await p.keyboard.press("Escape");
   assert.deepEqual(errors, []);
 } finally {

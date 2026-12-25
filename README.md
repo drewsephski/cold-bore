@@ -1,15 +1,23 @@
-# Cold Bore · Crossfire
+# Cold Bore · Deadfall
 
-[Play v0.4 on GitHub Pages](https://drewsephski.github.io/cold-bore/) · WebGL 2 · Desktop keyboard and mouse or trackpad
+[Play v0.5 on GitHub Pages](https://drewsephski.github.io/cold-bore/) · WebGL 2 · Desktop keyboard and mouse or trackpad
 
 ![Cold Bore key art](assets/cover.webp)
+
+## New in 0.5
+
+**Deadfall** is the default arena. Leave your spawn to cross the frozen creek, move through the timber lodges or take cover in the garages. Windows shatter when struck. All three competitive formats share the same slopes, cover and sight lines. The other three arenas still use separate decks.
+
+Press **V** for 4×, 8× or 12× magnification and **B** to rotate through MRAD, Duplex and Chevron. Settings remembers your preferences. The rifle comes off the shoulder to cycle the bolt. Hold Shift while scoped to keep sight of your target or choose Stay scoped under Bolt action.
+
+Start with **Balanced** on a laptop. Enable Performance display under Settings to see frame rate and internal rendering width. Performance disables shadows. High adds a second camera for the view outside the optic. Cinematic raises the resolution ceiling and adds moving shadows at Deadfall. The renderer reduces internal resolution during sustained slow frames, switches to single-camera magnification at low resolution and gradually recovers when there is headroom.
 
 ## Quick start
 
 Open **Private match** to host a sniper battle on the encrypted relay. Pick 1v1, 2v2 or free-for-all and copy the invite link from the lobby. Anyone with the link can join an open seat. Friends select **Join match**, vote for an arena and ready up. Click once inside the match for mouse capture.
 
 - **1v1** starts with two players. **2v2** starts with four, alternating Alpha and Bravo in join order. Teammates share their score and cannot hurt one another.
-- **Free-for-all** starts once all connected players are ready, with a minimum of two. Wait for everyone to join before readying up. Each sniper has an independent sector.
+- **Free-for-all** starts once all connected players are ready, with a minimum of two. Wait for everyone to join before readying up. Each sniper starts in an independent sector.
 - **Elimination** gives each player one life per 65-second round. First to five wins. **Respawn** gives you another life after 2.5 seconds, with brief protection until you fire. First to 15 eliminations wins. **Hardcore** gives you one life per 150-second round, ten spare rounds and no hip-fire crosshair. First to three wins.
 - **Northline**, **Blackridge** and **Afterhours** share the same basic deck proportions with different cover, scenery and lighting. Look for glint on opposing roofs. Bullets take roughly 0.2 seconds to cross 160 m, with about 20 cm of drop. A head or torso hit with the M-24 eliminates a player.
 
@@ -56,7 +64,7 @@ The host simulates all players at 60 Hz. Guests predict local movement and inter
 
 Node 22+ and npm. Run `npm ci`, `npm test` and `npm start`. Open http://localhost:4173. Use `npm run build` to update the static docs directory and standalone dist/Cold-Bore.html. To test larger internet rooms locally, serve docs with a static server on localhost instead of the LAN server. Publish main from /docs. The portable file includes graphics and sound. Online matches require internet.
 
-The test suite covers simulation, bots, level interactions, motion, replay, profiles, the relay and two LAN clients. GitHub Actions also runs scripts/pair.mjs on separate host and guest runners. It accelerates the simulation between score checks, drops and reconnects a socket and runs both modes. A separate job starts two Chrome browsers on one runner using the static release files. It checks an invite, opposing roles, ready status, live play, ammo changes on both sides and a guest weapon switch. The sniper jobs use two, three and four Chrome sessions to follow clipboard invites and confirm a guest shot in each format. A simulated broker also tests room capacity, voting and rematches. These checks do not measure frame pacing or home network performance. For a one-machine relay smoke test use `node scripts/online.mjs`.
+The test suite covers simulation, bots, level interactions, motion, replay, profiles, the relay and two LAN clients. GitHub Actions also runs scripts/pair.mjs on separate host and guest runners. It accelerates the simulation between score checks, drops and reconnects a socket and runs both modes. A separate job starts two Chrome browsers on one runner using the static release files. It checks an invite, opposing roles, ready status, live play, ammo changes on both sides and a guest weapon switch. The macOS job captures the rendered operator, Deadfall range, zoom settings and bolt sequence using Chrome with software WebGL. It does not measure performance on a physical Apple GPU. The sniper jobs use two, three and four Chrome sessions to follow clipboard invites and confirm a guest shot in each format. A simulated broker also tests room capacity, voting and rematches. These checks do not measure frame pacing or home network performance. For a one-machine relay smoke test use `node scripts/online.mjs`.
 
 ### Optional dedicated relay
 
@@ -64,4 +72,6 @@ The included Cloudflare Worker is an alternative to the shared test broker. From
 
 ## Credits
 
-Original procedural geometry, materials, rig and animation. Menu artwork, concrete texture, alpine panorama and sound effects generated for this game. Three.js is distributed under the MIT license in the bundled script.
+The compressed Blender model pack includes independently animated weapon parts, a skinned operator and a first-person glove rig. Run `blender -b -t 2 -P art/kit.py` with Blender 4.3 from the project root to regenerate it, then rebuild. Runtime motion uses procedural joint poses and two-bone arm reach. Lightweight original models remain available if asset loading fails.
+
+Original geometry and animation. Menu art, terrain materials, mountain panoramas, spruce foliage, wind, snow steps and other effects generated for this game. Three.js is distributed under the MIT license in the bundled script.

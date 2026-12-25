@@ -1291,6 +1291,12 @@ function settings() {
         prefs.zoomIndex,
       ) +
       select("reticle", "Reticle", reticles, prefs.reticle) +
+      select(
+        "cycle",
+        "Bolt action",
+        ["Lower to cycle", "Stay scoped"],
+        prefs.cycle ? 0 : 1,
+      ) +
       select("metrics", "Performance display", ["Off", "On"], +prefs.metrics) +
       select("minimal", "HUD", ["Standard", "Minimal"], prefs.minimal ? 1 : 0) +
       '<label>Field of view<input id="fov" type="range" min="55" max="92" value="' +
@@ -1330,6 +1336,10 @@ function settings() {
   };
   $("reticle").onchange = (e) => {
     prefs.reticle = e.target.selectedIndex;
+    apply();
+  };
+  $("cycle").onchange = (e) => {
+    prefs.cycle = !e.target.selectedIndex;
     apply();
   };
   $("metrics").onchange = (e) => {
@@ -1552,7 +1562,9 @@ function controls() {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const delta = Math.min((now - previous) / 1000, 0.16);
+  const elapsed = (now - previous) / 1000;
+  const delta = Math.min(elapsed, 0.16);
+  if (view) view.realDelta = elapsed;
   previous = now;
   if (preview && !game && !ui.hidden)
     armory?.draw(now, chosen, preview === "operator");
@@ -1575,7 +1587,7 @@ function frame(now) {
     while (acc >= dt) {
       const target = game.players[1];
       target.shield = 0;
-      target.z = -68;
+      target.z = game.map === 3 ? -56 : -68;
       target.x = [2, -2, 8, -11, 4, -9][target.life % 6];
       input.reload = !game.players[0].ammo || input.reload;
       game.players[0].spare = 20;

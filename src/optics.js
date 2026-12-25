@@ -90,18 +90,18 @@ export class Pacing {
     this.max = [1140, 1728, 2200, 2560][quality] || 1728;
     this.cap = this.max;
     this.mean = 16.7;
-    this.cool = 24;
+    this.cool = 10;
     this.good = 0;
     this.bad = 0;
   }
   frame(dt, width) {
-    if (dt <= 0 || dt > 0.3) return false;
+    if (dt <= 0 || dt > 3) return false;
     this.mean += (dt * 1000 - this.mean) * 0.085;
     if (this.cool-- > 0) return false;
     this.bad = this.mean > 22 ? this.bad + 1 : 0;
     this.good = this.mean < 17.8 ? this.good + 1 : 0;
     const prev = this.cap;
-    if (this.bad >= 12)
+    if (this.bad >= (this.mean > 60 ? 5 : 12))
       this.cap = Math.max(760, Math.floor(Math.min(this.cap, width) * 0.83));
     else if (this.good >= 175)
       this.cap = Math.min(this.max, Math.ceil(this.cap * 1.08));

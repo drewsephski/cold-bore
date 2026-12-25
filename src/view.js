@@ -52,6 +52,7 @@ export class View {
     this.director = new Director();
     const light = new T.DirectionalLight(0xffefd1, 2.5);
     light.position.set(-2, 4, -2);
+    this.key = light;
     this.overlay.add(
       ...this.guns,
       new T.HemisphereLight(0xe5f6ff, 0x7c898d, 1.75),
@@ -125,6 +126,7 @@ export class View {
     this.zoomIndex = settings.zoomIndex ?? 1;
     this.reticle = settings.reticle ?? 0;
     this.metrics = settings.metrics;
+    this.cycle = settings.cycle;
     this.pacing = new Pacing(this.quality);
     this.limit = this.pacing.cap;
     this.overlay.environment = this.quality ? probe() : null;
@@ -240,7 +242,9 @@ export class View {
       this.inertia = 0;
       this.lastYaw = input.yaw;
     }
-    if (this.pacing.frame(delta, this.renderer.domElement.width)) {
+    if (
+      this.pacing.frame(this.realDelta ?? delta, this.renderer.domElement.width)
+    ) {
       this.limit = this.pacing.cap;
       this.resize();
     }
@@ -260,7 +264,10 @@ export class View {
     const replay = showReplay ? playback(g) : null;
     const wpn = weapons[p.weapon],
       long = p.weapon === sniper;
+    const cycling =
+      this.cycle && long && p.cool > 0.31 && p.cool < 1.36 && !p.steady;
     const scoped =
+      !cycling &&
       input.scope &&
       !p.draw &&
       !p.reload &&
@@ -341,6 +348,16 @@ export class View {
         );
       });
     }
+    if (g.map === 3 && !heist)
+      for (const a of [...this.actors, this.shooter]) {
+        const dynamic = this.quality === 3;
+        if (a.userData.dynamic !== dynamic) {
+          a.userData.dynamic = dynamic;
+          a.traverse((o) => {
+            if (o.isSkinnedMesh) o.castShadow = dynamic;
+          });
+        }
+      }
     this.scene.userData.animate?.(g, this.quality ?? 1, id);
     const snow = this.scene.userData.snow;
     if (snow) snow.position.y = -((t * 1.24) % 19);
@@ -394,6 +411,39 @@ export class View {
     }
     if (!replay && (!long || z <= 0.68) && p.hp) {
       const gun = this.guns[p.weapon];
+      const indoor =
+        heist ||
+        (g.map === 3 &&
+          Math.max(Math.abs(p.x), Math.abs(p.z)) >= 59 &&
+          Math.max(Math.abs(p.x), Math.abs(p.z)) < 76 &&
+          Math.min(Math.abs(p.x), Math.abs(p.z)) > 8);
+      this.key.position.set(
+        Math.cos(p.yaw + 0.48) * 2,
+        1.55,
+        -Math.sin(p.yaw + 0.48) * 2,
+      );
+      this.key.intensity = mix(
+        this.key.intensity,
+        indoor ? 1.15 : g.map === 2 ? 0.64 : 2.65,
+        rate,
+      );
+      this.key.color.setHex(
+        heist
+          ? 0xffcc91
+          : g.map === 2
+            ? 0x9acaff
+            : g.map === 3
+              ? 0xffce96
+              : 0xffefd1,
+      );
+      this.overlay.environmentIntensity = indoor
+        ? 0.33
+        : g.map === 2
+          ? 0.23
+          : 0.57;
+      const lift = cycling ? Math.sin(((1.36 - p.cool) / 1.05) * Math.PI) : 0;
+      const breath = Math.sin(t * 1.91) * 0.0035 * (1 - z);
+
       this.guns.forEach((m) => (m.visible = m === gun));
       const tilt = Math.sin(
         (Math.PI * p.reload) / (p.reloadLength || wpn.reload),
@@ -426,12 +476,14 @@ export class View {
       gun.position.set(
         side * (1 - z) + sway - this.inertia * (1 - z) + show * 0.04,
         -mix(rise, raise, z) +
-          Math.cos(p.walk * 2) * bob * 0.009 -
-          tilt * 0.09 -
+          Math.cos(p.walk * 2) * bob * 0.009 +
+          tilt * 0.086 +
+          breath +
+          lift * 0.048 -
           lower * 0.09 +
           show * 0.17 -
           hide * 0.39,
-        -depth + p.kick * 1.6 - show * 0.24,
+        -depth + p.kick * 1.6 - show * 0.24 - tilt * 0.17 - lift * 0.105,
       );
       gun.rotation.set(
         0.044 * (1 - z) +
@@ -439,18 +491,22 @@ export class View {
           0.26 * hide -
           lower * 0.59 +
           show * 0.11,
-        0.125 * (1 - z) - tilt * 0.34 + show * (1.25 + 0.21 * Math.sin(t * 2)),
+        0.125 * (1 - z) -
+          lift * 0.067 -
+          tilt * 0.34 +
+          show * (1.25 + 0.21 * Math.sin(t * 2)),
         -0.057 * (1 - z) -
-          0.75 * tilt -
+          0.93 * tilt +
+          lift * 0.32 -
           0.29 * hide -
           p.lean * 0.048 +
           show * 0.35 -
           lower * 0.4,
       );
-      if (gun.userData.bolt)
+      if (!gun.userData.field && gun.userData.bolt)
         gun.userData.bolt.position.z =
           Math.max(0, 1 - Math.abs(p.cool - 0.83) * 3) * 0.11;
-      if (gun.userData.slide)
+      if (!gun.userData.field && gun.userData.slide)
         gun.userData.slide.position.z = Math.min(1, p.kick * 26) * 0.041;
       handleWeapon(gun, p, tilt);
       this.renderer.clearDepth();
