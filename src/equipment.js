@@ -43,6 +43,8 @@ function fittings(build, fabric) {
     geo,
     new T.MeshStandardMaterial({
       vertexColors: true,
+      map: fabric,
+      color: new T.Color().setScalar(2.5),
       bumpMap: fabric,
       bumpScale: 0.00084,
       roughness: 0.82,
@@ -76,20 +78,8 @@ export function gear(bones, fabric) {
     }
     part(ink, 0, 0.229, -0.148, 0.076, 0.072, 0.028, 0.14);
     part(cloth, 0, 0.232, -0.167, 0.046, 0.043, 0.019);
-    for (let i = 0; i < 5; i++)
-      part(
-        i % 2 ? webbing : cloth,
-        0,
-        0.072 - i * 0.024,
-        -0.034,
-        0.239 + i * 0.008,
-        0.106,
-        0.266 - i * 0.003,
-        0.08 - i * 0.05,
-        0,
-        0.05 * Math.sin(i * 4),
-        true,
-      );
+    part(webbing, 0, 0.031, -0.026, 0.235, 0.2, 0.258, 0.1, 0, -0.08, true);
+    part(cloth, 0, -0.032, -0.032, 0.257, 0.119, 0.276, -0.14, 0, 0.105, true);
   }, fabric);
   carrier ??= fittings((part) => {
     for (const s of [-1, 1]) {

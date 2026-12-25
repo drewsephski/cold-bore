@@ -88,10 +88,10 @@ export class Armory {
         0,
         solo ? 1.36 : 1.17,
         solo
-          ? 2.74
+          ? 3.02
           : Math.max(4.1, ((spread + 1.17) * 1.95) / this.camera.aspect),
       );
-      this.camera.lookAt(0, solo ? 1.219 : 0.99, 0);
+      this.camera.lookAt(0, solo ? 1.164 : 0.99, 0);
       for (let i = 0; i < count; i++) {
         const offset = i - (count - 1) / 2;
         const person = this.team[i];
@@ -111,11 +111,11 @@ export class Armory {
             kick: 0,
             yaw:
               Math.PI +
-              0.53 +
+              0.35 +
               offset * 0.32 +
-              Math.sin(t * 0.44 + i) * 0.075 -
+              Math.sin(t * 0.44 + i) * 0.045 -
               this.yaw,
-            pitch: -0.194 + 0.012 * Math.cos(t * 2 + i),
+            pitch: -0.31 + 0.012 * Math.cos(t * 2 + i),
             lean: 0,
           },
           t + i,

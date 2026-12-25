@@ -54,9 +54,9 @@ export function fit(mesh, rig) {
       b = "Spine",
       v = ramp(y, 0.99, 0.12);
     // Fade weights into the armpit without pulling the vest into the elbow.
-    const seam = 0.211 + 0.067 * ramp(1.2 - y, 0.14, 0.19);
+    const seam = 0.207 + 0.057 * ramp(1.2 - y, 0.14, 0.19);
     const bind =
-      ramp(u, seam, 0.017 + 0.055 * ramp(y, 1.21, 0.14)) *
+      ramp(u, seam, 0.015 + 0.059 * ramp(y, 1.135, 0.115)) *
       (1 - ramp(y, 1.45, 0.09));
     const arm = y > 0.69 && y < 1.54 && bind > 0;
     let torso = 0;

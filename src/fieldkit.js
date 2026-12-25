@@ -166,6 +166,13 @@ export function loadGun(slot, arms) {
     );
     coat.position.set(0, 0.16, -0.006);
     body.add(coat);
+    if (!arms) {
+      const front = coat.clone();
+      front.rotation.y = PI;
+      front.scale.setScalar(1.19);
+      front.position.z = -0.635;
+      body.add(front);
+    }
     gun.userData.coat = coat;
   }
   animateGun(gun, { ammo: 5, cool: 0, kick: 0 });
