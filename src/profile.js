@@ -2,7 +2,7 @@ export const defaults = {
   device: 0,
   speeds: [1, 1],
   fov: 68,
-  quality: 1,
+  quality: 4,
   cycle: true,
   zoomIndex: 1,
   reticle: 0,

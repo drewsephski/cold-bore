@@ -51,7 +51,11 @@ export class Trial {
       const { calls, triangles } = view.renderer.info.render;
       this.samples.push({ ms, calls, triangles });
     }
-    this.elapsed += ms;
+    // Don't count a long shader compilation stall as the benchmark itself.
+    this.elapsed =
+      this.elapsed < 2000
+        ? Math.min(2000, this.elapsed + ms)
+        : this.elapsed + ms;
     const g = this.g,
       t = this.elapsed / 1000;
     // Repeatable passes through the open pass, magnified tracking and a lodge sightline.

@@ -125,7 +125,9 @@ export class View {
           );
       });
     this.fov = settings.fov;
-    this.quality = settings.quality;
+    this.auto = settings.quality === 4;
+    this.quality = this.auto ? 1 : settings.quality;
+    this.pressure = this.spareFrames = 0;
     this.minimal = settings.minimal;
     this.zoomIndex = settings.zoomIndex ?? 1;
     this.reticle = settings.reticle ?? 0;
@@ -257,6 +259,18 @@ export class View {
     ) {
       this.limit = this.pacing.cap;
       this.resize();
+    }
+    if (this.auto) {
+      // Change shadow and effect cost only after resolution has had time to react.
+      this.pressure =
+        this.pacing.mean > 23 && this.limit <= 1170 ? this.pressure + 1 : 0;
+      this.spareFrames =
+        this.pacing.mean < 17.9 && this.limit > 1280 ? this.spareFrames + 1 : 0;
+      if (this.pressure >= 65 || this.spareFrames >= 440) {
+        this.quality = this.pressure ? 0 : 1;
+        this.renderer.shadowMap.enabled = this.quality > 0;
+        this.pressure = this.spareFrames = 0;
+      }
     }
     if (
       this.shellDelay > 0 &&
@@ -582,7 +596,13 @@ export class View {
           " FPS   /   " +
           this.renderer.domElement.width +
           " PX" +
-          (pip ? "   /   DUAL" : ""),
+          (this.auto
+            ? this.quality
+              ? "  AUTO"
+              : "  AUTO ECO"
+            : pip
+              ? "   /   DUAL"
+              : ""),
         119,
         h - 90,
         12,

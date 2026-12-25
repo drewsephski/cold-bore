@@ -53,21 +53,22 @@ export function fit(mesh, rig) {
     let a = "Hips",
       b = "Spine",
       v = ramp(y, 0.99, 0.12);
-    const arm =
-      y > 0.69 && y < 1.54 && u > 0.226 + Math.max(0, 1.32 - y) * 0.137;
+    // Fade weights into the armpit without pulling the vest into the elbow.
+    const seam = 0.211 + 0.067 * ramp(1.2 - y, 0.14, 0.19);
+    const bind =
+      ramp(u, seam, 0.017 + 0.055 * ramp(y, 1.21, 0.14)) *
+      (1 - ramp(y, 1.45, 0.09));
+    const arm = y > 0.69 && y < 1.54 && bind > 0;
+    let torso = 0;
     if (arm) {
-      const bind = ramp(u, 0.225, 0.055) * (1 - ramp(y, 1.45, 0.09));
       x -= s * bind * Math.min(0.161, 0.042 + Math.max(0, 1.4 - y) * 0.31);
       y -= bind * Math.max(0, 1.39 - y) * 0.085;
       z += bind * 0.058;
-      if (y > 1.19) {
-        a = "Spine";
-        b = "Shoulder" + side;
-        v = bind;
-      } else if (y > 0.94) {
+      if (y > 0.94) {
         a = "Elbow" + side;
         b = "Shoulder" + side;
-        v = ramp(y, 1.095, 0.093);
+        v = ramp(y, 1.112, 0.113);
+        torso = 1 - bind;
       } else {
         a = "Hand" + side;
         b = "Elbow" + side;
@@ -94,10 +95,21 @@ export function fit(mesh, rig) {
       }
     }
     p.setXYZ(i, x, y, z);
-    ids.push(bone[a], bone[b], 0, 0);
-    weights.push(1 - v, v, 0, 0);
-    const t = 0.62 + 0.38 * ramp(y, 0.24, 0.31);
-    colors.push(t * 0.77, t * 0.86, t);
+    ids.push(bone[a], bone[b], bone.Spine, 0);
+    weights.push((1 - v) * (1 - torso), v * (1 - torso), torso, 0);
+    const glove = arm ? 1 - ramp(y, 0.834, 0.039) : 0;
+    const face = ramp(y, 1.506, 0.048) * (1 - ramp(y, 1.69, 0.025));
+    const vest =
+      ramp(y, 0.99, 0.06) * (1 - ramp(y, 1.41, 0.08)) * (arm ? 1 - bind : 1);
+    const t =
+      (0.53 + 0.47 * ramp(y, 0.23, 0.28)) *
+      (1 - 0.83 * glove) *
+      (1 - 0.55 * vest);
+    colors.push(
+      t * (0.32 + 0.68 * face),
+      t * (0.45 + 0.55 * face),
+      t * (0.66 + 0.34 * face),
+    );
   }
   geo.setAttribute("skinIndex", new T.Uint16BufferAttribute(ids, 4));
   geo.setAttribute("skinWeight", new T.Float32BufferAttribute(weights, 4));

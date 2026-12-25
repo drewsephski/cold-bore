@@ -54,6 +54,9 @@ class Choice extends HTMLElement {
           return this.list.hidden ? this.open() : this.close();
         this.pick(this.switch ? 1 - this.selectedIndex : +b.dataset.opt);
       };
+      this.onmousedown = (e) => {
+        if (this.trigger && e.target.closest("[data-opt]")) e.preventDefault();
+      };
       this.onfocusout = (e) => {
         if (!this.contains(e.relatedTarget)) this.close(false);
       };

@@ -1,6 +1,7 @@
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { fit, sierra } from "./sierra.js";
 import { engraving } from "./handling.js";
+import { gear } from "./equipment.js";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
@@ -291,6 +292,7 @@ export function operator() {
       if (o.material.name === "camo") o.material = o.material.clone();
     }
   });
+  if (!skin.getObjectByName("Ranger")) gear(bones, tiles[3]);
   const guns = [0, 1, 2, 3].map((j) => loadGun(j, false));
   const flame = new T.Mesh(
     new T.OctahedronGeometry(0.08),
@@ -352,7 +354,7 @@ export function animateOperator(actor, p, t, hasBag, fall) {
     u.map = p.map;
     const colors =
       p.map === 3
-        ? [0xeceadd, 0xa1a69e, 0xb3a794, 0xb3c3d3]
+        ? [0xe0e9ea, 0xadbdbb, 0xd5cbbc, 0xbac8d7]
         : [0xaaa996, 0x8b8e85, 0x959fa2, 0x888169];
     actor.children[0].traverse((o) => {
       if (o.isMesh && o.material.name === "camo")
@@ -459,8 +461,12 @@ export function animateOperator(actor, p, t, hasBag, fall) {
     : 0;
   rig.position.set(
     0.065,
-    b.Hips.position.y + 0.532 - 0.14 * sprint - 0.19 * reload - 0.12 * low,
-    -0.221 + 0.087 * reload,
+    b.Hips.position.y +
+      (p.scope ? 0.579 : 0.486) -
+      0.14 * sprint -
+      0.19 * reload -
+      0.12 * low,
+    -0.261 + 0.074 * reload,
   );
   rig.rotation.set(
     p.pitch +
@@ -476,8 +482,8 @@ export function animateOperator(actor, p, t, hasBag, fall) {
     .invert();
   for (const side of ["L", "R"]) {
     const left = side === "L",
-      z = left ? [-0.421, -0.067, -0.522, -0.397][slot] : -0.073;
-    const point = vec(left ? -0.032 : 0.03, -0.068, z);
+      z = left ? [-0.451, -0.09, -0.564, -0.41][slot] : -0.118;
+    const point = vec(left ? -0.034 : 0.013, left ? -0.089 : -0.136, z);
     if (left)
       point.lerp(
         vec(
@@ -490,7 +496,7 @@ export function animateOperator(actor, p, t, hasBag, fall) {
     else if (slot === 2)
       point.lerp(
         vec(0.12, 0.09, weapon.userData.bolt.position.z),
-        actionPose(slot, p).lift,
+        actionPose(slot, p).lift + actionPose(slot, p).rack,
       );
     point
       .multiplyScalar(0.68)

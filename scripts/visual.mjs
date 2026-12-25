@@ -29,6 +29,10 @@ try {
     .locator('body[data-kit="full"]')
     .waitFor({ state: "attached", timeout: 17000 });
   await shot("home");
+  await click("#help");
+  await click("#bind");
+  await click("#back");
+  await click("#back");
   assert.equal(await p.locator("body").getAttribute("data-operator"), "sierra");
   assert.equal(await p.locator("select").count(), 0);
   await click("#locker");
@@ -46,6 +50,12 @@ try {
   await click("#settingsBtn");
   await click('#quality [data-opt="2"]');
   await shot("settings");
+  await click("#metrics .switch");
+  assert.equal(
+    await p.locator("#metrics .switch").getAttribute("aria-checked"),
+    "true",
+  );
+  await click("#metrics .switch");
   await click('[data-page="Controls"]');
   await click('#device [data-opt="1"]');
   await click('[data-page="Graphics"]');

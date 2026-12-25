@@ -13,9 +13,9 @@ export class Armory {
     });
     this.camera = new T.PerspectiveCamera(31, 1, 0.01, 20);
     this.scene = new T.Scene();
-    const key = new T.DirectionalLight(0xffdfb2, 3.5);
+    const key = new T.DirectionalLight(0xffdfc6, 2.43);
     key.position.set(-1, 3, 2);
-    const fill = new T.DirectionalLight(0xabe6ff, 5);
+    const fill = new T.DirectionalLight(0xabe6ff, 4.7);
     fill.position.set(1, 1, -2);
     this.models = weapons.map((w, i) => firearm(i, false));
     this.team = [soldier()];
@@ -38,7 +38,7 @@ export class Armory {
     this.scene.add(
       key,
       fill,
-      new T.HemisphereLight(0xcae6ff, 0x524a49, 1.7),
+      new T.HemisphereLight(0xcae6ff, 0x524a49, 0.91),
       ...this.models,
       this.team[0],
     );
@@ -54,7 +54,17 @@ export class Armory {
       this.team.push(m);
       this.scene.add(m);
     }
-    if (now - (this.last ?? -40) < 40) return;
+    if (document.hidden || now - (this.last ?? -40) < (count > 1 ? 64 : 40))
+      return;
+    if (
+      reduced &&
+      this.frozen ===
+        [this.yaw, index, count, operator, innerWidth, innerHeight].join(",")
+    )
+      return;
+    this.frozen = reduced
+      ? [this.yaw, index, count, operator, innerWidth, innerHeight].join(",")
+      : null;
     this.last = now;
     const t = reduced ? 0 : now / 1000,
       canvas = this.renderer.domElement;
@@ -78,10 +88,10 @@ export class Armory {
         0,
         solo ? 1.36 : 1.17,
         solo
-          ? 2.41
+          ? 2.74
           : Math.max(4.1, ((spread + 1.17) * 1.95) / this.camera.aspect),
       );
-      this.camera.lookAt(0, solo ? 1.29 : 0.99, 0);
+      this.camera.lookAt(0, solo ? 1.219 : 0.99, 0);
       for (let i = 0; i < count; i++) {
         const offset = i - (count - 1) / 2;
         const person = this.team[i];
@@ -100,12 +110,12 @@ export class Armory {
             weapon: index,
             kick: 0,
             yaw:
-              Math.PI -
-              0.46 +
+              Math.PI +
+              0.53 +
               offset * 0.32 +
               Math.sin(t * 0.44 + i) * 0.075 -
               this.yaw,
-            pitch: -0.23 + 0.012 * Math.cos(t * 2 + i),
+            pitch: -0.194 + 0.012 * Math.cos(t * 2 + i),
             lean: 0,
           },
           t + i,

@@ -1060,3 +1060,43 @@ input[type="range"]::-moz-range-thumb {
     padding: 7px 6px;
   }
 }
+#panel #quality {
+  max-width: 88%;
+}
+#panel #quality button {
+  padding: 8px;
+}
+#panel:has(#stage) .back,
+#panel:has(#roster) .back,
+#panel:has(#code) .back {
+  position: absolute;
+  right: 24px;
+  top: 16px;
+  margin: 0;
+  color: #dfebf2;
+  font-size: 12px;
+}
+#panel:has(#stage) .eyebrow,
+#panel:has(#roster) .eyebrow {
+  max-width: 81%;
+}
+#panel:has(#stage) .field,
+#panel:has(#roster) .field {
+  padding: 6px 0;
+}
+#panel:has(#stage) h2 {
+  margin: 6px 0;
+}
+#panel:has(#stage) .act,
+#panel:has(#stage) .alt {
+  margin: 7px 0;
+}
+#panel #stage .segments button,
+#panel #vote .segments button {
+  padding: 5px 2px;
+}
+@media (max-width: 650px) {
+  #panel #quality {
+    max-width: 100%;
+  }
+}

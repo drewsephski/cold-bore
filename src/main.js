@@ -1,7 +1,7 @@
 import { Trigger, consume } from "./protocol.js";
 import { magnifications, reticles } from "./optics.js";
 import { preload } from "./fieldkit.js";
-const homeButtons = document.querySelectorAll("#home button");
+const homeButtons = document.querySelectorAll("#home button,#career,#locker");
 homeButtons.forEach((b) => (b.disabled = true));
 const ready = Promise.race([
   preload(),
@@ -15,7 +15,9 @@ const ready = Promise.race([
     document.body.dataset.kit = "basic";
     notice("Using lightweight models");
   })
-  .finally(() => homeButtons.forEach((b) => (b.disabled = false)));
+  .finally(() =>
+    homeButtons.forEach((b) => (b.disabled = !!game || !!channel)),
+  );
 const taps = new Trigger();
 import { party, voted } from "./party.js";
 import {
@@ -140,7 +142,7 @@ function device(index) {
   look.reset();
 }
 function display(operator = false) {
-  if (innerWidth < 960) return;
+  if (innerWidth < 960 || !document.body.dataset.kit) return;
   try {
     armory ??= new Armory($("preview"));
     partySize = 1;
@@ -376,7 +378,8 @@ function menu(title, body, back = home, tag = "Cold Bore") {
   $("showcase").hidden = true;
   preview = false;
   binding = null;
-  $("locker").disabled = $("career").disabled = !!game || !!channel;
+  $("locker").disabled = $("career").disabled =
+    !!game || !!channel || !document.body.dataset.kit;
   $("settingsBtn").disabled = !!(finished || (channel && !game));
   $("help").disabled = !!(channel && !game);
   ui.hidden = false;
@@ -401,7 +404,7 @@ function home() {
   preview = false;
   $("showcase").hidden = true;
   binding = null;
-  $("locker").disabled = $("career").disabled = false;
+  $("locker").disabled = $("career").disabled = !document.body.dataset.kit;
   game = null;
   finished = false;
   paused = false;
@@ -412,6 +415,8 @@ function home() {
   ui.className = "";
   panel.hidden = true;
   $("home").hidden = false;
+  if (document.body.dataset.kit)
+    homeButtons.forEach((b) => (b.disabled = false));
   if (document.body.dataset.kit) display(true);
   $("record").textContent =
     wins + losses ? wins + " W   /   " + losses + " L" : "";
@@ -468,7 +473,9 @@ function endTrial(result) {
       action("Use " + presets[recommendation], "applyPreset") +
       action("Run again", "retry", "alt"),
     () => settings(),
-    "Deadfall   /   4 players   /   " + presets[quality],
+    "Deadfall   /   4 players   /   " +
+      (prefs.quality === 4 ? "Auto · " : "") +
+      presets[quality],
   );
   $("applyPreset").onclick = () => {
     prefs.quality = recommendation;
@@ -1370,7 +1377,7 @@ function settings() {
       '"></label>' +
       select("aimMode", "Space to aim", ["Toggle", "Hold"], toggle ? 0 : 1) +
       select("replays", "Shot replays", ["On", "Off"], replays ? 0 : 1) +
-      select("quality", "Graphics", presets, prefs.quality) +
+      select("quality", "Preset", [...presets, "Auto"], prefs.quality) +
       select(
         "power",
         "Magnification",

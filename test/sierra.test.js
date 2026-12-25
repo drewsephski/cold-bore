@@ -58,7 +58,11 @@ test("Sierra ships compressed textures and a normalized, articulated skin", asyn
   const { skinIndex, skinWeight } = geo.attributes;
   assert.equal(new Set(skinIndex.array).size, skin.skeleton.bones.length);
   for (let i = 0; i < skinWeight.count; i++)
-    assert.ok(Math.abs(skinWeight.getX(i) + skinWeight.getY(i) - 1) < 1e-5);
+    assert.ok(
+      Math.abs(
+        skinWeight.getX(i) + skinWeight.getY(i) + skinWeight.getZ(i) - 1,
+      ) < 1e-5,
+    );
 });
 test("handling returns to neutral on completion and cancellation on all four slots", () => {
   const poses = new Set();

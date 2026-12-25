@@ -24,7 +24,13 @@ if (!build.success) throw new AggregateError(build.logs);
 let js = await build.outputs[0].text();
 const html = await Bun.file("index.html").text();
 let css = await Bun.file("style.css").text();
-const lic = await Bun.file("node_modules/three/LICENSE").text();
+const lic =
+  (await Bun.file("node_modules/three/LICENSE").text()).replace(
+    "Copyright ©",
+    "meshoptimizer · Copyright (C) 2016-2026, by Arseny Kapoulkine\nThree.js · Copyright ©",
+  ) +
+  "\nBasis Universal transcoder · Binomial LLC\n" +
+  (await Bun.file("assets/BASIS-LICENSE.txt").text());
 await mkdir("docs", { recursive: true });
 // Invalidate browser caches when publishing a new script or stylesheet.
 const page = html
