@@ -24,8 +24,10 @@ jobs:
           except Exception as e:print('model',e)
 
           PY
-          gzip -dc assets/kit.glb.gz >/tmp/kit.glb
-          npx -y gltfpack@0.25.0 -i /tmp/kit.glb -o scans/kit-opt.glb -cc -kn -km -ke -noq || true
+          curl -fLsS https://github.com/zeux/meshoptimizer/releases/download/v0.25/gltfpack-ubuntu.zip -o /tmp/gltf.zip
+          unzip /tmp/gltf.zip
+          chmod +x ./gltfpack
+          ./gltfpack -i scans/ranger.glb -o scans/sierra.glb -cc -noq -tc -tq 8 -ts 0.5
           ls -lh scans
       - uses: actions/upload-artifact@v4
         with:
