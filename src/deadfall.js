@@ -1,3 +1,5 @@
+import { snowMaterial, occlusion, trail } from "./snow.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import * as T from "three";
 import { altitude, resort, stands, windows } from "./resort.js";
 import { tiles } from "./fieldkit.js";
@@ -48,12 +50,7 @@ export function deadfall(rand, label) {
     }),
   );
   scene.add(sky);
-  const snow = tiles[0]?.clone();
-  if (snow) {
-    snow.repeat.set(51, 51);
-    snow.needsUpdate = true;
-  }
-  const ground = new T.PlaneGeometry(392, 392, 98, 98).rotateX(-Math.PI / 2);
+  const ground = new T.PlaneGeometry(392, 392, 196, 196).rotateX(-Math.PI / 2);
   const pos = ground.attributes.position;
   const tint = [];
   for (let i = 0; i < pos.count; i++) {
@@ -69,21 +66,13 @@ export function deadfall(rand, label) {
       0.94 +
       0.042 * Math.sin(x * 1.53 + z * 0.36) -
       0.07 * Math.max(0, Math.sin(z * 0.076));
-    tint.push(l, l, l);
+    const ambient = occlusion(x, z) * l;
+    tint.push(ambient, ambient, ambient);
   }
   ground.setAttribute("color", new T.Float32BufferAttribute(tint, 3));
   ground.computeVertexNormals();
-  const floor = new T.Mesh(
-    ground,
-    new T.MeshStandardMaterial({
-      vertexColors: true,
-      color: 0xe0e5ed,
-      roughness: 0.91,
-      map: snow || null,
-      bumpMap: snow || null,
-      bumpScale: 0.24,
-    }),
-  );
+  const floor = new T.Mesh(ground, snowMaterial());
+  const tracks = trail(scene);
   floor.receiveShadow = true;
   scene.add(floor);
   const dark = 0x232c32,
@@ -167,28 +156,151 @@ export function deadfall(rand, label) {
       continue;
     }
     if (k === "car") {
-      band(0x943d29, -0.12, 0.94);
-      box(0x2c424b, x, y + 0.49, z, w * 0.7, 0.64, d * 0.87);
-      box(frost, x, y + 0.84, z, w * 0.72, 0.112, d * 0.9);
-      for (let s of [-1, 1])
-        for (let t of [-1, 1])
-          box(
-            dark,
-            x + w * 0.315 * s,
-            y - 0.39,
-            z + d * 0.47 * t,
-            0.51,
-            0.6,
-            0.5,
+      const yaw = wide ? 0 : Math.PI / 2;
+      function vehicle(key, color, u, v, r, W, H, D) {
+        add(
+          key,
+          color,
+          x + (wide ? u : r),
+          y + v,
+          z + (wide ? r : -u),
+          W,
+          H,
+          D,
+          yaw,
+        );
+      }
+      const paint = 0x533c34;
+      vehicle("auto", paint, 0, -0.055, 0, 4.68, 0.72, 1.94);
+      vehicle("auto", 0x1d292f, -0.2, 0.373, 0, 3.19, 0.61, 1.81);
+      vehicle("auto", frost, -0.23, 0.678, 0, 2.91, 0.086, 1.83);
+      vehicle("auto", frost, 1.82, 0.288, 0, 0.99, 0.049, 1.85);
+      for (const s of [-1, 1]) {
+        vehicle("body", dark, s * 2.33, -0.197, 0, 0.1, 0.23, 1.88);
+        vehicle("body", dark, s * 2.344, 0.061, 0, 0.09, 0.23, 0.76);
+        vehicle("body", paint, -0.27, 0.428, 0.907 * s, 0.117, 0.5, 0.057);
+        vehicle("auto", paint, 0.98, 0.317, 1.013 * s, 0.26, 0.145, 0.218);
+        vehicle("body", dark, 0, -0.302, 0.97 * s, 4.4, 0.083, 0.067);
+        for (const t of [-1, 1]) {
+          vehicle(
+            "tire",
+            0x161a1e,
+            s * 1.48,
+            -0.322,
+            0.89 * t,
+            0.74,
+            0.28,
+            0.74,
           );
+          vehicle(
+            "tire",
+            0x717574,
+            s * 1.48,
+            -0.322,
+            1.038 * t,
+            0.43,
+            0.045,
+            0.43,
+          );
+          vehicle("tire", dark, s * 1.48, -0.322, 1.064 * t, 0.21, 0.048, 0.21);
+          vehicle(
+            "auto",
+            s === 1 ? 0xb4c0c0 : 0x7b2720,
+            s * 2.3,
+            0.069,
+            0.66 * t,
+            0.109,
+            0.19,
+            0.435,
+          );
+          vehicle(
+            "body",
+            dark,
+            s * 0.93,
+            -0.017,
+            0.979 * t,
+            0.24,
+            0.048,
+            0.044,
+          );
+        }
+      }
       continue;
     }
     if (k === "rock") {
-      box(0x5f686e, x, y, z, w, h, d, 0.06, -0.083, 0.048);
-      band(frost, h * 0.49, 0.14);
+      add(
+        "stone",
+        0x596365,
+        x,
+        y,
+        z,
+        w * 1.19,
+        h * 1.16,
+        d * 1.17,
+        0.084,
+        -0.03,
+        0.11,
+      );
+      add(
+        "stone",
+        frost,
+        x,
+        y + h * 0.289,
+        z,
+        w * 1.04,
+        h * 0.65,
+        d * 1.08,
+        0.084,
+        -0.03,
+        0.11,
+      );
       continue;
     }
-    if (["desk", "timber", "beam", "supply"].includes(k)) {
+    if (k === "sofa") {
+      for (let i = -1; i <= 1; i++)
+        add(
+          "auto",
+          0x4e4439,
+          x + (wide ? i * 0.64 : 0),
+          y - 0.12,
+          z + (wide ? 0 : i * 0.64),
+          wide ? 0.65 : d * 0.52,
+          0.37,
+          wide ? w * 0.52 : 0.65,
+        );
+      add(
+        "auto",
+        0x3c342e,
+        x + (wide ? 0 : 0.36),
+        y + 0.085,
+        z + (wide ? 0.36 : 0),
+        wide ? w : 0.34,
+        0.86,
+        wide ? 0.34 : d,
+        0,
+        0,
+        0,
+      );
+      band(dark, -0.42, 0.2);
+      continue;
+    }
+    if (k === "desk") {
+      band(0x473629, h * 0.49, 0.087, 0.15);
+      for (let i = 0; i < 3; i++)
+        box(
+          0xddd8cb,
+          x + 0.027 * i,
+          y + h * 0.5 + 0.07 + i * 0.02,
+          z,
+          0.31,
+          0.023,
+          0.23,
+          i * 0.19,
+        );
+    }
+    if (k === "wall" || k === "column")
+      add("cement", 0xbec5cc, x, y, z, w, h, d);
+    else if (["desk", "timber", "beam", "supply"].includes(k)) {
       add("wood", k === "beam" ? 0x745d48 : 0xf5d7bc, x, y, z, w, h, d);
     } else
       band(
@@ -202,6 +314,34 @@ export function deadfall(rand, label) {
       for (let n = 0; n < 3; n++) band(dark, -1.61 + n * 0.24, 0.095, 0.055);
     } else if (k === "roof") {
       band(frost, h * 0.5, 0.17, 0.18);
+      const base = y - h / 2 - 4.4;
+      if (Math.min(w, d) >= 15) {
+        const lodge = Math.max(w, d) > 18;
+        add(
+          lodge ? "wood" : "cement",
+          lodge ? 0xbd9679 : 0x777b7c,
+          x,
+          base + 0.027,
+          z,
+          w - 0.55,
+          0.054,
+          d - 0.55,
+        );
+        for (const s of [-1, 1]) {
+          for (let j = 0; j < 5; j++) {
+            const a = -6 + j * 3;
+            box(
+              truss,
+              x + (wide ? a : s * 3),
+              y - 0.38,
+              z + (wide ? s * 3 : a),
+              wide ? 0.11 : 5.76,
+              0.21,
+              wide ? 5.76 : 0.11,
+            );
+          }
+        }
+      }
       band(dark, -0.201, 0.18, 0.22);
       for (let s of [-1, 1]) {
         glow(0xffc881, x + s * 3, y - 0.34, z, 2.27, 0.09, 0.18);
@@ -390,7 +530,19 @@ export function deadfall(rand, label) {
     steel.colorSpace = T.NoColorSpace;
     steel.needsUpdate = true;
   }
+  const cement = new T.MeshStandardMaterial({
+    map: tiles[7] || null,
+    normalMap: tiles[8] || null,
+    roughnessMap: tiles[9] || null,
+    color: new T.Color().setScalar(1.88),
+    roughness: 0.93,
+  });
+  const stone = cement.clone();
   const materials = {
+    cement,
+    stone,
+    auto: new T.MeshStandardMaterial({ roughness: 0.47, metalness: 0.1 }),
+    tire: new T.MeshLambertMaterial(),
     body: new T.MeshLambertMaterial({
       map: steel || null,
       color: new T.Color().setScalar(2.55),
@@ -410,7 +562,13 @@ export function deadfall(rand, label) {
   };
   for (const [key, parts] of Object.entries(batches)) {
     const mesh = new T.InstancedMesh(
-      new T.BoxGeometry(),
+      key === "stone"
+        ? new T.DodecahedronGeometry(0.5, 1)
+        : key === "auto"
+          ? new RoundedBoxGeometry(1, 1, 1, 1, 0.115)
+          : key === "tire"
+            ? new T.CylinderGeometry(0.5, 0.5, 1, 16).rotateX(Math.PI / 2)
+            : new T.BoxGeometry(),
       materials[key],
       parts.length,
     );
@@ -422,7 +580,14 @@ export function deadfall(rand, label) {
       mesh.setMatrixAt(j, obj.matrix);
       mesh.setColorAt(j, new T.Color(c));
     });
-    mesh.receiveShadow = mesh.castShadow = key === "body" || key === "wood";
+    mesh.receiveShadow = mesh.castShadow = [
+      "body",
+      "wood",
+      "stone",
+      "auto",
+      "cement",
+      "tire",
+    ].includes(key);
     scene.add(mesh);
   }
   const flakes = new T.BufferGeometry();
@@ -449,6 +614,7 @@ export function deadfall(rand, label) {
   );
   scene.add(drift);
   scene.userData.animate = (g, q, id) => {
+    tracks(g);
     const size = q >= 2 ? 2048 : 1024;
     if (size !== sun.shadow.mapSize.x) {
       sun.shadow.map?.dispose();

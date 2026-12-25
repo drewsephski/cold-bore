@@ -4,18 +4,17 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 export async function sierra() {
-  const context = document
-    .getElementById("world")
-    .getContext("webgl2", {
-      antialias: true,
-      powerPreference: "high-performance",
-    });
+  const context = document.getElementById("world").getContext("webgl2", {
+    antialias: true,
+    powerPreference: "high-performance",
+  });
   if (!context) throw Error("WebGL2 unavailable");
-  const ktx = new KTX2Loader()
-    .setWorkerLimit(2)
-    .detectSupport({
-      extensions: { has: (name) => !!context.getExtension(name) },
-    });
+  const ktx = new KTX2Loader().setWorkerLimit(2).detectSupport({
+    extensions: {
+      get: (name) => context.getExtension(name),
+      has: (name) => !!context.getExtension(name),
+    },
+  });
   try {
     const result = await new GLTFLoader()
       .setMeshoptDecoder(MeshoptDecoder)
