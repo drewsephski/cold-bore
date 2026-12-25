@@ -881,7 +881,9 @@ export class View {
       rect(0, cy - 72, w, 144, "#050e13ba");
       text(
         g.phase === "ready"
-          ? role + "    /    " + Math.max(1, sec)
+          ? g.loading
+            ? "LOADING ARENA"
+            : role + "    /    " + Math.max(1, sec)
           : g.winner === -1
             ? "DRAW"
             : team(g, g.winner) === team(g, id)
@@ -895,7 +897,11 @@ export class View {
         "Arial",
       );
       text(
-        g.phase === "ready" ? goal : g.reason.toUpperCase(),
+        g.phase === "ready"
+          ? g.loading
+            ? "Waiting for " + g.loading + " to load"
+            : goal
+          : g.reason.toUpperCase(),
         cx,
         cy + 35,
         16,

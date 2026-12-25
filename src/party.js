@@ -24,6 +24,11 @@ export function party(invite, name, settings, ui) {
     ready: false,
     vote: host ? settings.map : null,
   };
+  // A new WebGL scene can take longer to compile than an ordinary heartbeat.
+  // Only start the countdown once every browser has rendered a first frame.
+  const loaded = new Set();
+  let grace = 0;
+  const loading = () => Date.now() < grace;
   let seats = [self],
     config = null,
     epoch = 0,
@@ -83,6 +88,8 @@ export function party(invite, name, settings, ui) {
   function back() {
     epoch++;
     config = null;
+    loaded.clear();
+    grace = 0;
     latest = null;
     for (const p of seats) {
       p.ready = false;
@@ -107,6 +114,7 @@ export function party(invite, name, settings, ui) {
           p.name === "Rookie" ? "Rookie " + (j + 1) : p.name,
         ),
       );
+      grace = Date.now() + 60000;
       announce();
       ui.begin(config, 0);
     } else announce();
@@ -166,7 +174,10 @@ export function party(invite, name, settings, ui) {
         check();
       }
       if (m.epoch !== epoch || !config) return;
-      if (m.kind === "controls") ui.input(id, m);
+      if (m.kind === "controls") {
+        if (m.loaded === true) loaded.add(m.uid);
+        ui.input(id, m);
+      }
       if (m.kind === "again" && latest?.phase === "over") {
         seats[id].again = true;
         checkRematch();
@@ -190,6 +201,8 @@ export function party(invite, name, settings, ui) {
       if (m.epoch !== epoch) {
         epoch = m.epoch;
         config = null;
+        loaded.clear();
+        grace = 0;
         again = false;
         self.ready = false;
         lobbyShown = "";
@@ -207,6 +220,7 @@ export function party(invite, name, settings, ui) {
             alias(p.name) === "Rookie" ? "Rookie " + (j + 1) : alias(p.name),
           ),
         );
+        grace = Date.now() + 60000;
         ui.begin(config, id);
       } else if (!config) report();
     }
@@ -214,7 +228,10 @@ export function party(invite, name, settings, ui) {
     deadline = Date.now() + 21000;
     if (m.kind === "echo")
       lastEcho = Math.max(1, Math.min(1500, Date.now() - m.t));
-    if (m.kind === "world" && config) ui.state(m.g);
+    if (m.kind === "world" && config) {
+      if (!m.g.loading) grace = 0;
+      ui.state(m.g);
+    }
   }
   function checkRematch() {
     if (!seats.every((p) => p.again)) return;
@@ -285,11 +302,15 @@ export function party(invite, name, settings, ui) {
     }
   }
   const beat = setInterval(() => {
-    if (!host && Date.now() > deadline)
+    if (host && config && grace && !loading() && loaded.size < seats.length) {
+      back();
+      return;
+    }
+    if (!host && !loading() && Date.now() > deadline)
       return fail(
         lastHost ? "Host disconnected." : "No open room found. Check the link.",
       );
-    if (host)
+    if (host && !loading())
       for (let j = seats.length - 1; j > 0; j--)
         if (Date.now() - times.get(seats[j].uid) > 20000) remove(j);
     announce();
@@ -304,6 +325,12 @@ export function party(invite, name, settings, ui) {
     .catch(() => fail("Use the HTTPS game link to join."));
   return {
     kind: "party",
+    rendered() {
+      loaded.add(uid);
+    },
+    get waiting() {
+      return seats.length - loaded.size;
+    },
     refresh() {
       lobbyShown = "";
       report();
@@ -333,10 +360,16 @@ export function party(invite, name, settings, ui) {
     },
     send(m) {
       if (m.type === "state" && host) {
+        if (!m.g.loading) grace = 0;
         latest = m.g;
         send({ kind: "world", g: m.g });
       } else if (m.type === "input" && !host)
-        send({ kind: "controls", ...m, ping: lastEcho });
+        send({
+          kind: "controls",
+          ...m,
+          ping: lastEcho,
+          loaded: loaded.has(uid),
+        });
     },
   };
 }

@@ -494,6 +494,7 @@ function squad(key) {
         matchOptions = config;
         rival = formats[config.format] + " · " + mapsList[config.map];
         begin();
+        game.loading = config.names.length;
         if (!document.pointerLockElement)
           notice("Click to capture mouse    /    Space to aim");
       },
@@ -1473,7 +1474,11 @@ function frame(now) {
   }
   if (group()) ping = channel.ping;
   else if (channel) gauge.tick(now);
-  if (channel && (!group() || id > 0) && now - lastContact > 2500) {
+  if (
+    channel &&
+    (!group() || (id > 0 && !game.loading)) &&
+    now - lastContact > 2500
+  ) {
     if (!stalled) {
       notice("Waiting for opponent…");
       stalled = true;
@@ -1495,7 +1500,8 @@ function frame(now) {
     notice("Opponent connected");
   }
   if (id === 0) {
-    acc += delta;
+    if (group()) game.loading = channel.waiting;
+    if (!game.loading) acc += delta;
     while (acc >= dt) {
       if (channel && now > onlineTimeout && !opponent.fire)
         opponent = clean({ yaw: opponent.yaw, pitch: opponent.pitch });
@@ -1584,6 +1590,7 @@ function frame(now) {
     delta,
     replays && !skip,
   );
+  if (group() && game.loading) channel.rendered();
   canvas.dataset.ack = String(p.ack || 0);
   canvas.dataset.sent = String(taps.serial);
   canvas.dataset.seats = String(game.players.length);

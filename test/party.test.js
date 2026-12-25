@@ -101,8 +101,15 @@ test("encrypted four-player lifecycle rejects a fifth seat and resets after a un
   await until(() => group.every((x) => x.matches.length === 1));
   assert.ok(group.every((x) => x.matches[0].m.map === 2));
   assert.equal(new Set(group.map((x) => x.matches[0].id)).size, 4);
+  assert.equal(host.room.waiting, 4);
+  for (const client of group) client.room.rendered();
+  for (const c of group.slice(1, 3))
+    c.room.send({ type: "input", input: { fire: false } });
+  await until(() => host.room.waiting === 1);
+  host.inputs = [];
   p[3].room.send({ type: "input", input: { fire: true } });
   await until(() => host.inputs.length === 1);
+  assert.equal(host.room.waiting, 0);
   assert.equal(host.inputs[0].j, p[3].matches[0].id);
   host.room.send({ type: "state", g: { phase: "over" } });
   await until(() => group.slice(1).every((x) => x.world?.phase === "over"));
