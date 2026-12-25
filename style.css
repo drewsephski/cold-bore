@@ -577,7 +577,7 @@ main.ingame header {
   text-transform: uppercase;
 }
 #showcase::before {
-  content: "FIELD KIT    /    03";
+  content: "FIELD KIT    /    04";
   position: absolute;
   top: 7%;
   left: 6%;
@@ -589,4 +589,56 @@ main.ingame header {
   #showcase {
     display: none;
   }
+}
+#panel:has(#format),
+#panel:has(#roster),
+#panel:has(#stage) {
+  width: min(505px, 88vw);
+  max-height: 79vh;
+}
+#panel:has(#stage) label,
+#panel:has(#roster) label {
+  padding: 6px 0;
+}
+#panel:has(#stage) p,
+#roomTip {
+  font-size: 13px;
+  margin: 8px 0 14px;
+}
+.share {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+#panel .share #invite {
+  font: 600 13px var(--mono);
+  max-width: 56%;
+  letter-spacing: 1px;
+  padding: 12px 6px;
+  text-align: center;
+}
+.share .alt {
+  font-size: 12px;
+  padding: 12px 2px;
+}
+.seat {
+  min-height: 38px;
+  font: 600 13px var(--mono);
+}
+.seat.ready kbd {
+  color: #99e1be;
+}
+#panel #vote,
+#panel #rules,
+#panel #format,
+#panel #stage {
+  width: 62%;
+}
+#roster {
+  margin: 10px 0;
+  background: #ffffff04;
+  padding: 0 10px;
+}
+#roster .row:last-child {
+  border: 0;
 }

@@ -1,4 +1,6 @@
 export const defaults = {
+  device: 0,
+  speeds: [1, 1],
   fov: 68,
   quality: 1,
   minimal: false,

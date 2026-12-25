@@ -1,7 +1,8 @@
 import { ambience } from "./environment.js";
 import { detail } from "./detail.js";
 import * as T from "three";
-import { maps } from "./maps.js";
+import { landscape } from "./weather.js";
+import { maps, solids } from "./maps.js";
 import { part, cylinder } from "./models.js";
 function rng(seed) {
   return () =>
@@ -46,12 +47,12 @@ function label(scene, str, x, y, z, w, h, back = false, color = "#fff3c3") {
   if (back) plane.rotation.y = Math.PI;
   scene.add(plane);
 }
-export function arena(mode) {
+export function arena(mode, map = 0, wings = false) {
   const h = mode === "heist",
     scene = new T.Scene(),
     rand = rng(7281),
     wall = 0x888e89,
-    snow = 0xe5edec,
+    snow = map === 2 ? 0x444a58 : 0xe5edec,
     metal = 0x434e50,
     brass = 0xbd9045,
     stone = 0xbbb5a6,
@@ -88,23 +89,12 @@ export function arena(mode) {
         depthWrite: false,
         vertexShader:
           "varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-        fragmentShader: `
- uniform float clock;varying vec3 dir;
- void main(){
- vec3 ray=normalize(dir);float s=max(0.,dot(ray,normalize(vec3(.39,.19,-1.))));
- vec3 color=mix(vec3(.75,.83,.82),vec3(.112,.24,.34),smoothstep(-.05,.62,ray.y));
- vec2 uv=vec2(clock*.006,0.)+ray.xz/(.12+max(0.,ray.y));
- float vapor=sin(uv.x*3.+cos(uv.y*2.))*.5+sin(uv.y*6.+sin(uv.x*4.))*.25+sin(uv.y*12.+uv.x*2.)*.125;
- color+=.11*vapor*smoothstep(0.,.24,ray.y);
- color+=vec3(.65,.38,.16)*pow(s,18.)+vec3(1.,.85,.58)*pow(s,950.);
- gl_FragColor=vec4(color,1.);
- #include <colorspace_fragment>
- }`,
       }),
     );
     scene.userData.sky = sky;
     scene.add(sky);
-    for (let j = 0; j < 94; j++) {
+    landscape(scene, sky, map, wings, rand, box, lamp, sun);
+    for (let j = 0; j < (map === 1 ? 0 : 94); j++) {
       const a = rand() * Math.PI * 2,
         r = 125 + rand() * 200;
       const x = Math.cos(a) * r,
@@ -156,7 +146,7 @@ export function arena(mode) {
           rand() * 0.45,
           0xc2cdcf,
         );
-      for (let j = 0; j < 7; j++)
+      for (let j = 0; j < (map === 1 ? 0 : 7); j++)
         box((j - 3) * 9, -15, -49 + j * 15, 24, rand() * 14 + 4, 13, 0x616f72);
       // Service masts and aerials
       const x = s * 22,
@@ -185,6 +175,7 @@ export function arena(mode) {
       }),
     );
     scene.add(snowflakes);
+    snowflakes.visible = map !== 2;
     scene.userData.snow = snowflakes;
   } else {
     box(0, -0.13, 7, 32, 0.25, 52, stone);
@@ -245,7 +236,9 @@ export function arena(mode) {
       );
     }
   }
-  for (const { x, z, w, d, h: y, kind } of maps[mode].boxes) {
+  for (const { x, z, w, d, h: y, kind } of h
+    ? maps[mode].boxes
+    : solids(map, wings)) {
     const shell = {
       marble: stone,
       monument: dark,
@@ -317,7 +310,7 @@ export function arena(mode) {
       for (let s of [-1, 0, 1])
         box(x + w * s * 0.42, y / 2, z, 0.116, y, d + 0.15, metal);
     }
-    if (kind === "shed") {
+    if (kind === "shed" && w >= 6) {
       for (let i = -2.9; i < 3; i += 0.32)
         box(x + i, y / 2, z, 0.045, y, d + 0.04, 0x999e96);
       for (const s of [-1, 1]) {
@@ -340,8 +333,8 @@ export function arena(mode) {
       for (let k = -24; k <= 24; k += 4)
         box(k, y / 2, z, 0.04, y, d + 0.03, metal);
   }
-  detail(scene, h, box, lamp, label, rand);
-  ambience(scene, h, box, lamp, label, rand, sun);
+  detail(scene, h, box, lamp, label, rand, map);
+  ambience(scene, h, box, lamp, label, rand, sun, map, wings);
   for (const [list, mat] of [
     [blocks, new T.MeshLambertMaterial({ map: surface(rand) })],
     [lit, new T.MeshBasicMaterial()],

@@ -1,3 +1,4 @@
+import { team, setup } from "./rules.js";
 import {
   weapons as kit,
   sniper,
@@ -7,6 +8,7 @@ import {
 } from "./arsenal.js";
 import {
   floorY,
+  solids as layout,
   panels,
   doors,
   gates,
@@ -45,16 +47,39 @@ export function clean(i = {}) {
     "focus",
   ])
     out[k] = !!i?.[k];
+  if (
+    out.fire &&
+    Number.isFinite(i?.ray?.yaw) &&
+    Number.isFinite(i?.ray?.pitch)
+  )
+    out.ray = {
+      yaw: i.ray.yaw % (2 * Math.PI),
+      pitch: clamp(i.ray.pitch, -1.6, 1.6),
+    };
   if (validSlot(i?.slot)) out.slot = i.slot;
   return out;
 }
-export function newGame(mode = "duel", robber = 0, loadout = [sniper, sniper]) {
+export function newGame(
+  mode = "duel",
+  robber = 0,
+  loadout = [sniper, sniper],
+  config,
+) {
+  const options =
+    mode === "duel" && config
+      ? setup(config.format, config.rule, config.map, config.names)
+      : setup(0, 2, 0, ["You", "Opponent"]);
+  const ids = options.names.map((_, j) => j);
+  if (mode === "duel") loadout = ids.map(() => sniper);
   const g = {
     mode,
+    ...options,
     loadout: loadout.map((slot) =>
       mode === "heist" && validSlot(slot) ? slot : sniper,
     ),
-    stats: [0, 1].map(() => ({
+    stats: ids.map(() => ({
+      kills: 0,
+      deaths: 0,
       shots: 0,
       hits: 0,
       headshots: 0,
@@ -63,7 +88,7 @@ export function newGame(mode = "duel", robber = 0, loadout = [sniper, sniper]) {
     })),
     robber,
     round: 1,
-    scores: [0, 0],
+    scores: ids.map(() => 0),
     time: 0,
     phase: "ready",
     timer: 3,
@@ -72,29 +97,36 @@ export function newGame(mode = "duel", robber = 0, loadout = [sniper, sniper]) {
   spawn(g);
   return g;
 }
-function spawn(g) {
+function player(g, id, life = 0) {
   const h = g.mode === "heist";
-  g.players = [0, 1].map((id) => {
-    const s = (h ? g.robber === id : id === 0) ? 1 : -1;
-    return {
-      id,
-      x: h ? 0 : s * (g.round % 2 ? 2 : -6),
-      z: h ? (s === 1 ? 25 : -17) : s * 82,
-      yaw: s === 1 ? 0 : Math.PI,
-      pitch: 0,
-      low: false,
-      scope: 0,
-      stamina: 100,
-      hp: 100,
-      ...initial(g.loadout[id]),
-      cool: 0,
-      reload: 0,
-      speed: 0,
-      steady: false,
-      winded: false,
-      kick: 0,
-    };
-  });
+  const deck = team(g, id);
+  const offset = life ? [2, -7, 10, -10][life % 4] : g.round % 2 ? 2 : -6;
+  const lane = g.format === 1 ? (id < 2 ? -8 : 9) + (life % 2 ? 2 : 0) : offset;
+  const s = (h ? g.robber === id : deck % 2 === 0) ? 1 : -1;
+  return {
+    id,
+    deck,
+    life,
+    shield: life ? 1.35 : 0,
+    x: h ? 0 : s * (deck >= 2 ? 82 : lane),
+    z: h ? (s === 1 ? 25 : -17) : s * (deck >= 2 ? -lane : 82),
+    yaw: (s === 1 ? 0 : Math.PI) - (deck >= 2 ? Math.PI / 2 : 0),
+    pitch: 0,
+    low: false,
+    scope: 0,
+    stamina: 100,
+    hp: 100,
+    ...initial(g.loadout[id]),
+    cool: 0,
+    reload: 0,
+    speed: 0,
+    steady: false,
+    winded: false,
+    kick: 0,
+  };
+}
+function spawn(g) {
+  g.players = g.names.map((_, j) => player(g, j));
   Object.assign(g, {
     broken: [],
     open: [false, false],
@@ -140,14 +172,16 @@ export function move(p, i, mode, carrying, delta, g) {
   const f = (speed * delta) / Math.max(1, Math.hypot(i.x, i.z)),
     c = Math.cos(i.yaw),
     s = Math.sin(i.yaw);
-  const [left, right, back, front] = bounds(mode, p.id);
+  const [left, right, back, front] = bounds(mode, p.deck ?? p.id);
   const x = clamp(p.x + (i.x * c + i.z * s) * f, left, right),
     z = clamp(p.z + (i.x * s - i.z * c) * f, back, front);
   const old = { x: p.x, z: p.z };
   const solids =
     g && mode === "heist"
       ? maps[mode].boxes.concat(gates(g))
-      : maps[mode].boxes;
+      : mode === "heist"
+        ? maps[mode].boxes
+        : layout(g?.map, g?.format === 2);
   if (!blocked(solids, x, p.z)) p.x = x;
   if (!blocked(solids, p.x, z)) p.z = z;
   p.speed = distance(p, old) / delta;
@@ -182,12 +216,14 @@ function shoot(g, p, i) {
     return;
   }
   if (!(i.fire || (w.auto && i.held)) || !p.ammo) return;
-  const a = aim(p, g.time);
-  const spread = p.scope >= w.ads ? w.spread : w.hip;
+  p.shield = 0;
+  const a = i.fire && i.ray ? i.ray : aim(p, g.time);
+  const spread =
+    p.scope >= w.ads ? (p.weapon === sniper ? 0 : w.spread) : w.hip;
   const yaw = a.yaw + (Math.random() - 0.5) * spread,
     pitch = a.pitch + (Math.random() - 0.5) * spread;
   const v = w.velocity * Math.cos(pitch);
-  const foe = g.players[1 - p.id];
+
   const origin = { x: p.x, y: eye(p), z: p.z };
   const shot = {
     ...origin,
@@ -198,7 +234,13 @@ function shoot(g, p, i) {
     vy: Math.sin(pitch) * w.velocity,
     vz: -Math.cos(yaw) * v,
     life: 0,
-    from: { x: foe.x, z: foe.z, yaw: foe.yaw, walk: foe.walk, low: foe.low },
+    from: g.players.map(({ x, z, yaw, walk, low }) => ({
+      x,
+      z,
+      yaw,
+      walk,
+      low,
+    })),
   };
   g.bullets.push(shot);
   g.events.push({ type: "fire", id: p.id, slot: p.weapon, ...origin });
@@ -221,7 +263,12 @@ function end(g, winner, reason) {
   g.timer = 4;
   g.reason = reason;
   g.winner = winner;
-  if (winner >= 0) g.scores[winner]++;
+  if (winner >= 0 && g.rule !== 1) score(g, winner);
+}
+function score(g, id) {
+  g.scores.forEach((_, j) => {
+    if (team(g, j) === team(g, id)) g.scores[j]++;
+  });
 }
 function advance(g, b, history, latency) {
   const d = {
@@ -236,14 +283,17 @@ function advance(g, b, history, latency) {
   if (
     d.y < 0 &&
     ((g.mode === "heist" && Math.min(b.z, b.z + d.z) >= -18) ||
-      Math.abs(b.z) > 64) &&
+      Math.abs(b.z) > 64 ||
+      (g.format === 2 && Math.abs(b.x) > 64)) &&
     b.y + d.y < 0
   )
     f = Math.min(f, -b.y / d.y);
-  const target = g.players[1 - b.id],
-    pose = history?.lookup(1 - b.id, latency?.[b.id] || 0) || target,
-    top = eye(pose);
-  if (target.hp > 0)
+  let target;
+  for (const other of g.players) {
+    if (team(g, other.id) === team(g, b.id) || other.shield > 0 || !other.hp)
+      continue;
+    const pose = history?.lookup(other.id, latency?.[b.id] || 0) || other,
+      top = eye(pose);
     for (const [name, y, w, h] of [
       ["Headshot", top, 0.34, 0.36],
       ["Chest", top - 0.46, 0.54, 0.56],
@@ -258,8 +308,10 @@ function advance(g, b, history, latency) {
       if (t < f) {
         f = t;
         zone = name;
+        target = other;
       }
     }
+  }
   if (g.mode === "heist")
     panels.forEach((pane, j) => {
       if (g.broken.includes(j) || intersect(b, d, pane) >= f) return;
@@ -270,8 +322,10 @@ function advance(g, b, history, latency) {
   if (
     !zone &&
     !b.pass &&
-    distance(b, target) < 4 &&
-    Math.abs(b.y - top) < 2.2
+    g.players.some(
+      (q) =>
+        q.id !== b.id && distance(b, q) < 4 && Math.abs(b.y - eye(q)) < 2.2,
+    )
   ) {
     b.pass = true;
     g.events.push({ type: "near", id: b.id, x: b.x, z: b.z });
@@ -283,6 +337,7 @@ function advance(g, b, history, latency) {
     y: b.y,
     z: b.z,
     id: b.id,
+    victim: target?.id,
   });
   if (zone) {
     const points =
@@ -297,12 +352,23 @@ function advance(g, b, history, latency) {
       const flight = b.life - dt * (1 - f);
       const meters = Math.round(distance(b, b.origin));
       stat.longest = Math.max(stat.longest || 0, meters);
+      stat.kills++;
+      g.stats[target.id].deaths++;
+      target.down = g.time;
+      target.speed = 0;
+      g.frag = { at: g.time, by: b.id, victim: target.id, zone, meters };
+      if (g.rule === 1) {
+        score(g, b.id);
+        if (g.scores[b.id] < g.goal) return false;
+      } else if (g.players.some((q) => q.hp && team(g, q.id) !== team(g, b.id)))
+        return false;
       g.replay = {
+        victim: target.id,
         damage: points,
         id: b.id,
         slot: b.slot,
         origin: b.origin,
-        from: b.from,
+        from: b.from[target.id],
         impact: { x: b.x, y: b.y, z: b.z },
         flight,
         meters,
@@ -327,8 +393,8 @@ export function step(g, inputs, history, latency) {
     if (g.timer <= 0) {
       if (g.phase === "ready") {
         g.phase = "live";
-        g.timer = g.mode === "duel" ? 120 : 150;
-      } else if (Math.max(...g.scores) >= 3) {
+        g.timer = g.mode === "heist" ? 150 : [65, 600, 150][g.rule];
+      } else if (Math.max(...g.scores) >= g.goal) {
         g.phase = "over";
       } else {
         g.round++;
@@ -339,6 +405,12 @@ export function step(g, inputs, history, latency) {
     return;
   }
   for (const p of g.players) {
+    if (!p.hp) {
+      if (g.rule === 1 && g.time - p.down >= 2.5)
+        g.players[p.id] = player(g, p.id, p.life + 1);
+      continue;
+    }
+    p.shield = Math.max(0, p.shield - dt);
     const i = inputs[p.id];
     move(p, i, g.mode, g.loot && p.id === g.robber, dt, g);
     if (g.mode === "heist" && i.use && !p.using) {
@@ -378,6 +450,7 @@ export function step(g, inputs, history, latency) {
       }
     } else g.progress = 0;
   }
+  if (g.rule === 1 && g.timer <= 0) g.timer = 600;
   if (g.phase === "live" && g.timer <= 0)
     end(
       g,

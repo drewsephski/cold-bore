@@ -18,7 +18,7 @@ export function playback(g) {
   const time = elapsed / 2.48;
   const intro = elapsed < 0.59;
   const u = 1 - (1 - clamp((elapsed - 0.59) / 1.15, 0, 1)) ** 1.8;
-  const victim = g.players[1 - s.id],
+  const victim = g.players[s.victim ?? 1 - s.id],
     from = s.from;
   const blend = (k) => from[k] + (victim[k] - from[k]) * u;
   const target = {

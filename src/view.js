@@ -1,3 +1,4 @@
+import { formats, mapsList, rivalScore, team } from "./rules.js";
 import { Tape } from "./tape.js";
 import { weapons, sniper } from "./arsenal.js";
 import { playback, Director } from "./replay.js";
@@ -43,6 +44,7 @@ export class View {
     );
     this.levels = {};
     this.actor = soldier();
+    this.actors = [this.actor];
     this.shooter = soldier();
     this.tape = new Tape();
     this.flying = [];
@@ -109,17 +111,18 @@ export class View {
     for (const mark of this.marks) mark.removeFromParent();
     this.marks = [];
   }
-  load(mode) {
+  load(mode, map = 0, wings = false) {
     this.resetEffects();
     this.lastRound = 0;
     this.lastYaw = null;
     this.inertia = 0;
     for (const o of this.flying) o.removeFromParent();
-    this.scene = this.levels[mode] ??= arena(mode);
+    this.scene = this.levels[mode + map + wings] ??= arena(mode, map, wings);
     this.flying = [];
     this.tape = new Tape();
     this.shooter.visible = false;
-    this.scene.add(this.actor, this.shooter);
+    this.scene.add(...this.actors, this.shooter);
+    this.ray = null;
     this.zoom = this.hit = this.hurt = this.flash = 0;
   }
   effect(e, id) {
@@ -167,7 +170,10 @@ export class View {
     const blood = e.type === "blood";
     if (blood) {
       if (id === e.id) this.hit = 0.3;
-      else this.hurt = 0.75;
+      else if (id === e.victim) {
+        this.hurt = 0.75;
+        this.attacker = e.id;
+      }
     }
     for (let i = 0; i < (this.quality ? 18 : 7); i++) {
       const size = Math.random() * 0.064 + 0.018;
@@ -194,7 +200,7 @@ export class View {
   }
   draw(g, id, input, delta, showReplay = true) {
     const p = g.players[id],
-      q = g.players[1 - id],
+      q = g.players[this.attacker] ?? g.players[id ? 0 : 1],
       w = innerWidth,
       h = innerHeight;
     this.cameraFeed.aspect = w / h;
@@ -232,16 +238,21 @@ export class View {
     const z = this.zoom,
       cam = this.cam;
     const a = aim({ ...p, yaw: input.yaw, pitch: input.pitch }, t);
+    this.ray = a;
     this.inertia = mix(
       this.inertia,
-      clamp((input.yaw - (this.lastYaw ?? input.yaw)) * 0.9, -0.052, 0.052),
+      clamp(
+        Math.sin(input.yaw - (this.lastYaw ?? input.yaw)) * 0.7,
+        -0.052,
+        0.052,
+      ),
       1 - Math.exp(-delta * 14),
     );
     this.lastYaw = input.yaw;
     cam.fov = mix(this.fov + (p.speed > 4 ? 3 : 0), wpn.fov, z);
     cam.updateProjectionMatrix();
     const bob = Math.min(1, p.speed / 3) * (1 - z);
-    cam.position.set(p.x, eye(p) + bob * Math.sin(13 * t) * 0.013, p.z);
+    cam.position.set(p.x, eye(p), p.z);
     cam.rotation.set(
       a.pitch - (p.hp ? 0 : 0.18),
       -a.yaw,
@@ -249,18 +260,14 @@ export class View {
       "YXZ",
     );
     cam.updateMatrixWorld();
-    const front =
-      -Math.cos(q.yaw) * (p.z - q.z) + Math.sin(q.yaw) * (p.x - q.x);
-    const glint =
-      q.weapon === sniper &&
-      q.scope > 0.65 &&
-      front > distance(p, q) * 0.84 &&
-      q.hp > 0;
+    const others = g.players.filter((o) => o.id !== id);
+    for (const a of this.actors) a.visible = false;
+    this.actor.visible = true;
     if (replay) {
       if (replay.intro) {
         const frames = this.tape.sample(g, replay.elapsed / 0.59);
         if (frames) {
-          replay.target = frames[1 - g.replay.id];
+          replay.target = frames[g.replay.victim];
           replay.shooter = frames[g.replay.id];
           this.shooter.visible = true;
           pose(
@@ -281,13 +288,22 @@ export class View {
       );
     } else {
       this.director.clear();
-      pose(
-        this.actor,
-        q,
-        t,
-        heist && !me && g.loot,
-        q.hp ? 0 : clamp((4 - g.timer) * 2.5, 0, 1),
-      );
+      others.forEach((other, j) => {
+        if (!this.actors[j]) {
+          const actor = soldier();
+          this.actors.push(actor);
+          this.scene.add(actor);
+        }
+        const actor = this.actors[j];
+        actor.visible = true;
+        pose(
+          actor,
+          other,
+          t,
+          heist && !me && g.loot,
+          other.hp ? 0 : clamp((t - other.down) * 2.5, 0, 1),
+        );
+      });
     }
     this.scene.userData.animate?.(g, this.quality ?? 1, id);
     const snow = this.scene.userData.snow;
@@ -437,7 +453,22 @@ export class View {
       this.director.caption(ctx, w, h, g, replay, id);
       return;
     }
-    if (glint) {
+    for (const q of others) {
+      const teammate = team(g, q.id) === team(g, id);
+      const front =
+        -Math.cos(q.yaw) * (p.z - q.z) + Math.sin(q.yaw) * (p.x - q.x);
+      if (!q.hp) continue;
+      if (teammate) {
+        const mark = spot(q.x, eye(q) + 0.38, q.z);
+        if (mark.ok) text("◆ " + g.names[q.id], mark.x, mark.y, 12, ice);
+        continue;
+      }
+      if (
+        q.weapon !== sniper ||
+        q.scope <= 0.65 ||
+        front <= distance(p, q) * 0.84
+      )
+        continue;
       const v = spot(q.x, eye(q), q.z);
       if (
         v.ok &&
@@ -491,6 +522,18 @@ export class View {
       ctx.strokeStyle = "#202a2c";
       ctx.lineWidth = 5;
       ctx.stroke();
+      const rim = ctx.createRadialGradient(0, 0, r * 0.62, 0, 0, r);
+      rim.addColorStop(0, "#99caff00");
+      rim.addColorStop(0.82, "#1a2a3944");
+      rim.addColorStop(0.95, "#749aa440");
+      rim.addColorStop(1, "#02080cee");
+      ctx.fillStyle = rim;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 3, 0, Math.PI * 2);
+      ctx.strokeStyle = "#5d6a6d";
+      ctx.lineWidth = 1;
+      ctx.stroke();
       const step = (h / (2 * Math.tan((cam.fov * Math.PI) / 360))) * 0.001;
       const ink = "#0b1113";
       for (let j = 0; j < 4; j++) {
@@ -503,7 +546,13 @@ export class View {
         ctx.rotate(Math.PI / 2);
       }
       rect(-1.2, -1.2, 2.4, 2.4, "#fd310d");
-      text("8×   /   MRAD", 0, r * 0.76, 12, cream);
+      text(
+        p.scope >= wpn.ads ? "8×   /   MRAD" : "SETTLING",
+        0,
+        r * 0.76,
+        12,
+        cream,
+      );
     } else if (!long && z > 0.67) {
       ctx.beginPath();
       ctx.arc(0, 0, 2.15, 0, Math.PI * 2);
@@ -549,10 +598,59 @@ export class View {
     ctx.shadowBlur = 4;
     rect(cx - 115, 19, 230, 45, "#060c10ca");
     text(g.scores[id], cx - 88, 50, 23, ice);
-    text(g.scores[1 - id], cx + 88, 50, 23, hot);
+    text(rivalScore(g, id), cx + 88, 50, 23, hot);
     text(live ? clock : "ROUND " + g.round, cx, 48, 18);
-    text("FIRST TO 3", cx, 82, 11);
-    const role = heist ? (me ? "ROBBER" : "HUNTER") : "SNIPER DUEL";
+    text("FIRST TO " + g.goal, cx, 82, 11);
+    if (g.players.length > 2) {
+      g.players.forEach((o, j) => {
+        const y = 32 + 22 * j,
+          friend = team(g, j) === team(g, id);
+        rect(w - 207, y - 15, 181, 21, "#061018b0");
+        text(
+          (j === id ? "YOU" : g.names[j]) + (o.hp ? "" : "  ×"),
+          w - 197,
+          y,
+          11,
+          o.hp ? (friend ? ice : cream) : "#888",
+          "left",
+        );
+        text(g.scores[j], w - 36, y, 12, friend ? ice : hot, "right");
+      });
+    }
+    if (live && g.frag && g.time - g.frag.at < 2.35) {
+      const f = g.frag;
+      text(
+        g.names[f.by] +
+          "   ›   " +
+          g.names[f.victim] +
+          "   /   " +
+          f.meters +
+          " m",
+        cx,
+        119,
+        13,
+        hot,
+      );
+    }
+    if (live && !p.hp)
+      text(
+        g.rule === 1
+          ? "RESPAWN  /  " + Math.ceil(2.5 - t + p.down)
+          : "OUT   /   WAITING FOR NEXT ROUND",
+        cx,
+        cy + 74,
+        16,
+        cream,
+      );
+    if (p.shield > 0) text("SPAWN PROTECTION", cx, cy + 78, 12, ice);
+
+    const role = heist
+      ? me
+        ? "ROBBER"
+        : "HUNTER"
+      : formats[g.format].toUpperCase() +
+        "   /   " +
+        mapsList[g.map].toUpperCase();
     const goal = heist
       ? me
         ? g.loot
@@ -561,7 +659,13 @@ export class View {
         : g.loot
           ? "Stop the escape"
           : "Defend the vault"
-      : "Eliminate the other sniper";
+      : g.rule === 1
+        ? "Race to 15 eliminations"
+        : g.format === 1
+          ? "Eliminate the opposing team"
+          : g.format === 2
+            ? "Be the last sniper standing"
+            : "Eliminate the other sniper";
     text(role, 32, 43, 14, hot, "left");
     text(goal, 32, 65, 15, cream, "left", "Arial");
     if (this.ping != null)
@@ -755,7 +859,7 @@ export class View {
           ? role + "    /    " + Math.max(1, sec)
           : g.winner === -1
             ? "DRAW"
-            : g.winner === id
+            : team(g, g.winner) === team(g, id)
               ? "ROUND WON"
               : "ROUND LOST",
         cx,

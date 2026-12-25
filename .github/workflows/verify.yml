@@ -41,3 +41,20 @@ jobs:
           python3 -m http.server 5050 --bind 127.0.0.1 --directory docs &
           trap 'kill $!' EXIT
           node scripts/browser.mjs
+  sniper:
+    strategy:
+      fail-fast: false
+      matrix:
+        format: [0, 1, 2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: |
+          python3 -m http.server 5050 --bind 127.0.0.1 --directory docs &
+          trap 'kill $!' EXIT
+          node scripts/squad.mjs ${{ matrix.format }}

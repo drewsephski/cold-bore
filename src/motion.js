@@ -13,7 +13,7 @@ export class Motion {
     this.previous = null;
   }
   draw(g, id, input, delta, now, rtt) {
-    if (g.phase !== "live") {
+    if (g.phase !== "live" || !g.players[id].hp) {
       this.reset();
       return g;
     }
@@ -23,7 +23,7 @@ export class Motion {
     }
     if (g.time !== this.time) {
       this.time = g.time;
-      this.frames.push({ t: now, p: g.players[1 - id] });
+      this.frames.push({ t: now, players: g.players });
       if (this.frames.length > 8) this.frames.shift();
     }
     const me = { ...g.players[id] };
@@ -62,12 +62,19 @@ export class Motion {
       this.frames.shift();
     const [a, b = a] = this.frames,
       f = clamp((renderAt - a.t) / Math.max(1, b.t - a.t), 0, 1);
-    const foe = { ...b.p };
-    for (const k of ["x", "z", "walk", "pitch", "lean"])
-      foe[k] = a.p[k] + (b.p[k] - a.p[k]) * f;
-    const dy = b.p.yaw - a.p.yaw;
-    foe.yaw = a.p.yaw + Math.atan2(Math.sin(dy), Math.cos(dy)) * f;
-    return { ...g, players: id ? [foe, me] : [me, foe] };
+    const players = g.players.map((p, j) => {
+      if (j === id) return me;
+      const older = a.players[j],
+        newer = b.players[j];
+      if (older.life !== newer.life || p.hp === 0) return p;
+      const foe = { ...newer };
+      for (const k of ["x", "z", "walk", "pitch", "lean"])
+        foe[k] = older[k] + (newer[k] - older[k]) * f;
+      const dy = newer.yaw - older.yaw;
+      foe.yaw = older.yaw + Math.atan2(Math.sin(dy), Math.cos(dy)) * f;
+      return foe;
+    });
+    return { ...g, players };
   }
 }
 

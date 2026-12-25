@@ -113,7 +113,7 @@ function floor(scene, bank, z0, rand) {
   plane.renderOrder = -2;
   scene.add(plane);
 }
-export function detail(scene, h, box, lamp, label, rand) {
+export function detail(scene, h, box, lamp, label, rand, map) {
   const bronze = 0xb8945e,
     graphite = 0x253339;
   if (!h) {
@@ -122,19 +122,21 @@ export function detail(scene, h, box, lamp, label, rand) {
       // Distant construction silhouettes, rotor stacks and cable runs.
       const x = -side * 49,
         z = -side * 115;
-      for (const off of [-0.86, 0.86]) {
-        box(x + off, 5, z, 0.26, 68, 0.3, 0x81503b);
-        box(x + 6, 32 + off, z, 46, 0.24, 0.32, 0x8e5440);
+      if (map !== 1) {
+        for (const off of [-0.86, 0.86]) {
+          box(x + off, 5, z, 0.26, 68, 0.3, 0x81503b);
+          box(x + 6, 32 + off, z, 46, 0.24, 0.32, 0x8e5440);
+        }
+        for (let i = 0; i < 24; i++) {
+          box(x - 17 + i * 2, 32, z, 0.16, 1.8, 0.25, 0x745145);
+          box(x, -28 + i * 2.55, z, 1.8, 0.18, 0.26, 0x745145);
+        }
+        box(x - 15, 31, z, 4, 3.4, 2.2, graphite);
+        box(x + 3, 32, z, 2.6, 2.4, 2.4, 0x925a32);
+        box(x + 23, 24, z, 0.087, 16, 0.08, graphite);
+        box(x + 23, 16, z, 0.54, 0.74, 0.51, 0xc27939);
+        lamp(x, 39.2, z, 0.37, 0.37, 0.37, 0xff6a36);
       }
-      for (let i = 0; i < 24; i++) {
-        box(x - 17 + i * 2, 32, z, 0.16, 1.8, 0.25, 0x745145);
-        box(x, -28 + i * 2.55, z, 1.8, 0.18, 0.26, 0x745145);
-      }
-      box(x - 15, 31, z, 4, 3.4, 2.2, graphite);
-      box(x + 3, 32, z, 2.6, 2.4, 2.4, 0x925a32);
-      box(x + 23, 24, z, 0.087, 16, 0.08, graphite);
-      box(x + 23, 16, z, 0.54, 0.74, 0.51, 0xc27939);
-      lamp(x, 39.2, z, 0.37, 0.37, 0.37, 0xff6a36);
       for (let j = 0; j < 2; j++) {
         const edge = side * (24.5 + j * 0.32);
         box(edge, 0.15, side * 78, 0.2, 0.21, 21, 0x6d7774);

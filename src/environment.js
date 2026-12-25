@@ -1,5 +1,5 @@
 import * as T from "three";
-import { doors, panels, floorY, maps } from "./maps.js";
+import { doors, panels, floorY, maps, solids } from "./maps.js";
 import { part, cylinder } from "./models.js";
 
 // Veined stone with a repeated procedural bump map. The low sun and
@@ -45,7 +45,7 @@ function marble(scene, rng) {
   floor.receiveShadow = true;
   scene.add(floor);
 }
-export function ambience(scene, h, box, lamp, label, rng, sun) {
+export function ambience(scene, h, box, lamp, label, rng, sun, map, wings) {
   const old = scene.userData.animate,
     steel = 0x263636,
     brass = 0xc39957;
@@ -76,13 +76,14 @@ export function ambience(scene, h, box, lamp, label, rng, sun) {
   const shadows = new T.InstancedMesh(
     block,
     shadow,
-    maps[h ? "heist" : "duel"].boxes.length,
+    (h ? maps.heist.boxes : solids(map, wings)).length,
   );
-  maps[h ? "heist" : "duel"].boxes.forEach(({ x, z, h: y, w, d }, j) =>
-    shadows.setMatrixAt(
-      j,
-      new T.Matrix4().makeScale(w, y, d).setPosition(x, y / 2, z),
-    ),
+  (h ? maps.heist.boxes : solids(map, wings)).forEach(
+    ({ x, z, h: y, w, d }, j) =>
+      shadows.setMatrixAt(
+        j,
+        new T.Matrix4().makeScale(w, y, d).setPosition(x, y / 2, z),
+      ),
   );
   shadows.castShadow = true;
   details.add(shadows);
@@ -221,8 +222,10 @@ export function ambience(scene, h, box, lamp, label, rng, sun) {
         );
     } else {
       const pos = g.players[id];
-      sun.target.position.set(0, 0, pos.z);
-      sun.position.set(54, 52, pos.z - 28);
+      if (scene.userData.rain)
+        scene.userData.rain.position.set(pos.x, -((g.time * 17) % 10), pos.z);
+      sun.target.position.set(pos.x, 0, pos.z);
+      sun.position.set(pos.x + 54, 52, pos.z - 28);
       scene.userData.sky.material.uniforms.clock.value = g.time;
       blades.forEach((b) => (b.rotation.y = g.time * 3.5));
       scene.userData.snow.position.x = Math.sin(g.time * 0.31) * 6;

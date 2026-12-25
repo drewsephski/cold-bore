@@ -1,3 +1,17 @@
+import { party, voted } from "./party.js";
+import {
+  formats,
+  mapsList,
+  rules,
+  limit,
+  minimum,
+  rivalScore,
+  winner,
+  setup,
+  valid,
+} from "./rules.js";
+import { Look, gain } from "./look.js";
+const look = new Look();
 import { Armory } from "./armory.js";
 let armory,
   preview = false;
@@ -229,7 +243,7 @@ function effects(events) {
     }
     if (e.type === "shatter") fx(6, gain, pan);
     if (e.type === "near" && !own) fx(5, 1, pan);
-    if (e.type === "blood" && !own && filter) {
+    if (e.type === "blood" && e.victim === id && filter) {
       const t = ctx.currentTime;
       filter.frequency.cancelScheduledValues(t);
       filter.frequency.setValueAtTime(1050, t);
@@ -271,6 +285,7 @@ function menu(title, body, back = home, tag = "Cold Bore") {
 function home() {
   channel?.close();
   channel = null;
+  matchOptions = null;
   preview = false;
   $("showcase").hidden = true;
   binding = null;
@@ -307,6 +322,168 @@ const select = (name, label, opts, v) =>
     )
     .join("") +
   "</select></label>";
+let selection = { format: 0, rule: 0, map: 0 },
+  matchOptions,
+  remote = [],
+  expiry = [],
+  latencies = [],
+  lastLife = 0;
+const group = () => channel?.kind === "party";
+function playlist(multi) {
+  return (
+    (multi ? select("format", "Players", formats, selection.format) : "") +
+    select("rules", "Rules", rules, selection.rule) +
+    select("stage", "Arena", mapsList, selection.map)
+  );
+}
+function bindPlaylist() {
+  for (const [key, node] of [
+    ["format", "format"],
+    ["rule", "rules"],
+    ["map", "stage"],
+  ])
+    if ($(node))
+      $(node).onchange = (e) => (selection[key] = e.target.selectedIndex);
+}
+function squad(key) {
+  mode = "duel";
+  gauge = null;
+  matchOptions = null;
+  ping = 0;
+  menu("Connecting", "<p>Opening encrypted room…</p>");
+  channel = party(
+    key,
+    callsign,
+    { ...selection },
+    {
+      reset() {
+        game = null;
+        finished = false;
+        paused = false;
+        keys = {};
+        document.exitPointerLock?.();
+      },
+      error(reason) {
+        home();
+        menu(
+          "Room closed",
+          '<p id="connectionIssue"></p>' + action("Private match"),
+        );
+        $("connectionIssue").textContent = reason;
+        $("go").onclick = () => online();
+      },
+      lobby({ seats, settings, id: seat, key, host }) {
+        id = seat;
+        const own = seats[id],
+          full = limit(settings.format),
+          need = minimum(settings.format) - seats.length;
+        if (!$("roster") || ui.hidden || finished) {
+          menu(
+            "Match lobby",
+            '<p id="roomDesc"></p><div id="roster"></div>' +
+              select(
+                "vote",
+                "Map vote",
+                ["Host choice", ...mapsList],
+                own.vote === null ? 0 : own.vote + 1,
+              ) +
+              '<div class="share"><input id="invite" type="text" aria-label="Invite code" readonly><button class="alt" id="share">Copy invite link</button></div><p id="roomTip"></p>' +
+              action("Ready up"),
+            home,
+            "PRIVATE ROOM   /   " + formats[settings.format],
+          );
+          $("invite").value = key;
+          $("share").onclick = async () => {
+            const base =
+              location.protocol === "file:"
+                ? "https://drewsephski.github.io/cold-bore/"
+                : location.href.split("#")[0];
+            try {
+              await navigator.clipboard.writeText(base + "#" + key);
+              notice("Invite link copied");
+            } catch {
+              $("invite").select();
+              notice("Copy the selected code");
+            }
+          };
+          $("vote").onchange = (e) =>
+            channel.vote(
+              e.target.selectedIndex ? e.target.selectedIndex - 1 : null,
+            );
+          $("go").onclick = () => {
+            wake();
+            channel.ready();
+          };
+        }
+        $("roomDesc").textContent =
+          rules[settings.rule] +
+          "   /   " +
+          mapsList[voted(seats, settings.map)];
+        $("roster").replaceChildren();
+        for (let j = 0; j < full; j++) {
+          const item = document.createElement("div"),
+            label = document.createElement("span"),
+            status = document.createElement("kbd"),
+            player = seats[j];
+          item.className = "row seat" + (player?.ready ? " ready" : "");
+          label.textContent =
+            (settings.format === 1
+              ? j % 2
+                ? "Bravo  ·  "
+                : "Alpha  ·  "
+              : "0" + (j + 1) + "   ") +
+            (player
+              ? alias(player.name) + (j === seat ? " (you)" : "")
+              : "Open seat");
+          status.textContent = player
+            ? player.ready
+              ? "READY"
+              : j === 0
+                ? "HOST"
+                : "JOINED"
+            : "—";
+          item.append(label, status);
+          $("roster").append(item);
+        }
+        $("go").textContent = own.ready ? "Cancel ready" : "Ready up";
+        $("roomTip").textContent =
+          need > 0
+            ? "Waiting for " + need + " more. Share this link privately."
+            : "Starts when everyone is ready. Click the game to capture your mouse.";
+      },
+      begin(config, seat) {
+        id = seat;
+        matchOptions = config;
+        rival = formats[config.format] + " · " + mapsList[config.map];
+        begin();
+        notice("Click to capture mouse    /    Space to aim");
+      },
+      input(j, m) {
+        if (
+          !game ||
+          finished ||
+          j <= 0 ||
+          j >= game.players.length ||
+          m.round !== game.round ||
+          m.life !== game.players[j].life
+        )
+          return;
+        const next = clean(m.input);
+        if (remote[j]?.fire && !next.fire) {
+          next.fire = true;
+          next.ray = remote[j].ray;
+        }
+        remote[j] = next;
+        expiry[j] = performance.now() + 650;
+        latencies[j] = clamp(Number(m.ping) || 0, 0, 180) + 65;
+      },
+      state(g) {
+        if (game && id > 0) message({ type: "state", g });
+      },
+    },
+  );
+}
+
 function configure(which) {
   mode = which;
   const h = mode === "heist";
@@ -315,7 +492,7 @@ function configure(which) {
     "<p>" +
       (h
         ? "Rob the vault and extract with E, or stop the robber. Eliminations win the round. Switch weapons with 1–4."
-        : "Find the glint on the opposite roof. Stay scoped to line up a shot, but your lens can give you away. First to three wins.") +
+        : "Find the glint on the opposite roof. Stay scoped to line up a shot, but your lens can give you away. Pick your rules and arena below.") +
       "</p>" +
       (h ? select("role", "Open as", ["Robber", "Hunter"], role) : "") +
       select(
@@ -325,27 +502,34 @@ function configure(which) {
         level,
       ) +
       select("personality", "Bot style", personalities, style) +
-      (h ? chooser() : "") +
+      (h ? chooser() : playlist(false)) +
       action("Start match →"),
     home,
-    h ? "Meridian Bank   /   vs bot" : "Northline    /    vs bot",
+    h ? "Meridian Bank   /   vs bot" : "Sniper   /   vs bot",
   );
+  bindPlaylist();
   $("personality").onchange = (e) => (style = e.target.selectedIndex);
   if (h) pick();
   if (h) $("role").onchange = (e) => (role = e.target.selectedIndex);
   $("difficulty").onchange = (e) => (level = e.target.selectedIndex);
   $("go").onclick = () => {
     if (!prepare()) return;
+    if (!h)
+      matchOptions = setup(0, selection.rule, selection.map, [
+        alias(callsign),
+        personalities[style],
+      ]);
     begin();
     lock();
   };
 }
 function online(prefill = "") {
+  mode = "duel";
   menu(
     "Private match",
     (document.body.dataset.rooms === "lan"
       ? "<p>Both players must open this LAN server. Share the host’s network address and room code.</p>"
-      : "<p>Relay uses a shared test service. Game data is encrypted with the invite code. Direct mode shares network addresses. Use a nickname and invite trusted friends only.</p>") +
+      : "<p>Relay uses a shared test service. Game data is encrypted. Share the link with friends only. Direct exposes network addresses.</p>") +
       '<label>Callsign<input type="text" id="callsign" maxlength="16" autocomplete="off"></label>' +
       (useRelay() && !prefill
         ? select(
@@ -358,12 +542,12 @@ function online(prefill = "") {
       select(
         "mode",
         "Mode",
-        ["Sniper duel", "Bank heist"],
+        ["Sniper battle", "Bank heist"],
         mode === "heist" ? 1 : 0,
       ) +
       '<div id="side"></div>' +
       action("Host match") +
-      '<input type="text" id="code" placeholder="Room code" aria-label="Room code" maxlength="16" autocomplete="off">' +
+      '<input type="text" id="code" placeholder="Room code or invite link" aria-label="Room code" maxlength="240" autocomplete="off">' +
       action("Join match", "join", "alt"),
   );
   $("callsign").value = alias(callsign);
@@ -372,13 +556,17 @@ function online(prefill = "") {
     save();
   };
   if ($("transport"))
-    $("transport").onchange = (e) => (direct = !!e.target.selectedIndex);
+    $("transport").onchange = (e) => {
+      direct = !!e.target.selectedIndex;
+      side();
+    };
   const side = () => {
     mode = $("mode").selectedIndex ? "heist" : "duel";
     $("side").innerHTML =
       mode === "heist"
         ? select("role", "Open as", ["Robber", "Hunter"], role)
-        : "";
+        : playlist(useRelay() && !direct);
+    bindPlaylist();
     if ($("role")) $("role").onchange = (e) => (role = e.target.selectedIndex);
   };
   $("mode").onchange = side;
@@ -393,8 +581,8 @@ function online(prefill = "") {
       "Your friend sent you an invite. Join to see the mode and role. Connect only to people you trust.";
   }
   $("join").onclick = () => {
-    const key = $("code").value.trim().toUpperCase();
-    if (!/^(?:[A-Z2-9]{8}|[A-Z2-9]{16})$/.test(key)) {
+    const key = $("code").value.trim().split("#").pop().toUpperCase();
+    if (!/^(?:[A-Z2-9]{8}|[A-Z2-9]{16}|[A-Z2-9]{20})$/.test(key)) {
       notice("Enter the full room code.");
       return;
     }
@@ -406,6 +594,13 @@ function online(prefill = "") {
 }
 function room(code) {
   if (!prepare()) return;
+  if (code.length === 20 || (!code && mode === "duel" && useRelay() && !direct))
+    return squad(code);
+  if (!code && mode === "duel")
+    matchOptions = setup(0, selection.rule, selection.map, [
+      alias(callsign),
+      "Guest",
+    ]);
   id = code ? 1 : 0;
   hostReady = guestReady = false;
   $("settingsBtn").disabled = $("help").disabled = true;
@@ -447,7 +642,13 @@ function room(code) {
     () => {
       channel.send({ type: "name", name: alias(callsign) });
       if (!id) {
-        channel.send({ type: "setup", mode, role, name: alias(callsign) });
+        channel.send({
+          type: "setup",
+          mode,
+          role,
+          options: matchOptions,
+          name: alias(callsign),
+        });
         lobby();
       }
     },
@@ -477,7 +678,7 @@ function lobby() {
         ? "Bank heist. You start as the " +
           (role === id ? "robber" : "hunter") +
           ". Roles switch each round."
-        : "Northline rooftop duel. First to three wins.") +
+        : "Sniper battle. Ready up to start.") +
       "</p>" +
       (mode === "heist" ? chooser() : "") +
       '<div class="row"><span id="players"></span><kbd id="peerStatus">IN LOBBY</kbd></div>' +
@@ -522,10 +723,15 @@ function message(m) {
     restart();
     return;
   }
-  if (id === 1) {
+  if (id > 0) {
     if (m.type === "setup" && !game) {
       mode = m.mode === "heist" ? "heist" : "duel";
       role = m.role === 1 ? 1 : 0;
+      if (mode === "duel" && valid(m.options?.rule) && valid(m.options?.map))
+        matchOptions = setup(0, m.options.rule, m.options.map, [
+          rival,
+          alias(callsign),
+        ]);
       lobby();
     }
     if (m.type === "begin" && !game) {
@@ -537,7 +743,10 @@ function message(m) {
       game &&
       !finished &&
       Array.isArray(m.g?.players) &&
-      m.g.players.length === 2 &&
+      m.g.players.length === game.players.length &&
+      m.g.format === game.format &&
+      m.g.rule === game.rule &&
+      m.g.map === game.map &&
       m.g.mode === mode &&
       m.g.players.every(
         (p) =>
@@ -551,10 +760,10 @@ function message(m) {
       Number.isFinite(m.g.time) &&
       Number.isFinite(m.g.timer) &&
       Array.isArray(m.g.scores) &&
-      m.g.scores.length === 2 &&
+      m.g.scores.length === game.players.length &&
       m.g.scores.every(Number.isInteger) &&
       Array.isArray(m.g.stats) &&
-      m.g.stats.length === 2 &&
+      m.g.stats.length === game.players.length &&
       Array.isArray(m.g.events) &&
       m.g.events.every(
         (e) =>
@@ -563,6 +772,13 @@ function message(m) {
       (!m.g.replay || validSlot(m.g.replay.slot))
     ) {
       if (m.g.time < game.time && m.g.phase !== "ready") return;
+      if (
+        !Array.isArray(m.g.names) ||
+        m.g.names.length !== game.players.length ||
+        (m.g.replay &&
+          (!m.g.players[m.g.replay.victim] || !m.g.players[m.g.replay.id]))
+      )
+        return;
       game = m.g;
       sync();
       effects(game.events);
@@ -576,7 +792,10 @@ function message(m) {
     }
     if (m.type === "input" && game && m.round === game.round) {
       const next = clean(m.input);
-      next.fire ||= opponent.fire;
+      if (opponent.fire && !next.fire) {
+        next.fire = true;
+        next.ray = opponent.ray;
+      }
       opponent = next;
       onlineTimeout = performance.now() + 500;
     }
@@ -598,7 +817,16 @@ function prepare() {
   }
 }
 function sync() {
-  if (lastRound === game.round) return;
+  if (lastRound === game.round && lastLife === game.players[id].life) return;
+  if (lastRound !== game.round) {
+    remote = game.players.map((q) => clean({ yaw: q.yaw }));
+    expiry = [];
+    latencies = game.players.map(() => 0);
+  }
+  lastLife = game.players[id].life;
+  prediction.reset();
+  look.reset();
+  view.ray = null;
   lastRound = game.round;
   skip = false;
   if (ai && game.mode === "heist")
@@ -610,15 +838,15 @@ function sync() {
   input.fire = false;
   input.z = 0;
   input.x = 0;
-  opponent = clean({ yaw: game.players[1 - id].yaw });
+  opponent = clean({ yaw: game.players[id ? 0 : 1].yaw });
 }
 function begin() {
-  view.load(mode);
+  view.load(mode, matchOptions?.map, matchOptions?.format === 2);
   lastContact = performance.now();
   stalled = again = peerAgain = false;
   active = mode === "heist" ? chosen : sniper;
   const slots = [chosen, channel ? otherWeapon : 0];
-  game = newGame(mode, role, id ? slots.reverse() : slots);
+  game = newGame(mode, role, id ? slots.reverse() : slots, matchOptions);
   ai = channel ? null : bot(level, style);
   prediction.reset();
   historyBuffer = channel ? new History() : null;
@@ -641,6 +869,7 @@ function useFreeMouse() {
 function lock() {
   wake();
   freeMouse = false;
+  look.reset();
   try {
     canvas.requestPointerLock()?.catch(useFreeMouse);
   } catch {
@@ -681,14 +910,14 @@ function restart() {
 function finish() {
   finished = true;
   document.exitPointerLock?.();
-  const won = game.scores[id] >= 3;
+  const won = winner(game, id);
   if (won) wins++;
   else losses++;
   const stats = game.stats[id];
   record(
     prefs,
     mode,
-    [game.scores[id], game.scores[1 - id]],
+    [game.scores[id], rivalScore(game, id)],
     stats,
     channel ? rival : personalities[style],
   );
@@ -697,6 +926,7 @@ function finish() {
     ? Math.round((100 * stats.hits) / stats.shots)
     : 0;
   const recap = [
+    ["Eliminations", stats.kills],
     ["Accuracy", accuracy + "%"],
     ["Shots landed", stats.hits + " / " + stats.shots],
     ["Headshots", stats.headshots],
@@ -718,15 +948,41 @@ function finish() {
     "<p>Final score &nbsp; " +
       game.scores[id] +
       " – " +
-      game.scores[1 - id] +
+      rivalScore(game, id) +
       "</p>" +
+      (group()
+        ? game.names
+            .map(
+              (name, j) =>
+                '<div class="row">' +
+                alias(name) +
+                "<kbd>" +
+                game.scores[j] +
+                " PTS · " +
+                game.stats[j].kills +
+                " K</kbd></div>",
+            )
+            .join("")
+        : "") +
       recap +
-      action(channel ? "Request rematch" : "Play again") +
+      action(
+        group()
+          ? "Vote to return to lobby"
+          : channel
+            ? "Request rematch"
+            : "Play again",
+      ) +
       action("Main menu", "quit", "alt"),
     null,
     "Match complete",
   );
   $("go").onclick = () => {
+    if (group()) {
+      $("go").disabled = true;
+      $("go").textContent = "Waiting for lobby";
+      channel.rematch();
+      return;
+    }
     lock();
     if (!channel) {
       begin();
@@ -854,7 +1110,8 @@ function settings() {
   if (finished || (channel && !game)) return;
   menu(
     "Settings",
-    '<label>Mouse speed <input id="sensitivity" type="range" min=".15" max="3" step=".05" value="' +
+    select("device", "Input profile", ["Mouse", "Trackpad"], prefs.device) +
+      '<label>Look speed <input id="sensitivity" type="range" min=".15" max="3" step=".05" value="' +
       sense +
       '"></label><label>Volume<input id="volume" type="range" min="0" max="1" step=".05" value="' +
       volume +
@@ -919,8 +1176,15 @@ function settings() {
     replays = e.target.selectedIndex === 0;
     save();
   };
+  $("device").onchange = (e) => {
+    prefs.device = e.target.selectedIndex;
+    sense = prefs.speeds[prefs.device];
+    $("sensitivity").value = sense;
+    save();
+  };
   $("sensitivity").oninput = (e) => {
     sense = +e.target.value;
+    prefs.speeds[prefs.device] = sense;
     save();
   };
   $("volume").oninput = (e) => {
@@ -958,6 +1222,7 @@ document.oncontextmenu = (e) => {
   if (game) e.preventDefault();
 };
 document.onpointerlockchange = () => {
+  look.reset();
   if (document.pointerLockElement) freeMouse = false;
   else if (game && !finished && !freeMouse) pause();
 };
@@ -1009,7 +1274,7 @@ document.onkeydown = (e) => {
       active = slot;
       keys.aimLatch = false;
     }
-    if (translated === "KeyF") input.fire = true;
+    if (translated === "KeyF") trigger();
     press(keys, translated, toggle);
   }
 };
@@ -1022,16 +1287,22 @@ document.onmousemove = (e) => {
     (!freeMouse && !document.pointerLockElement)
   )
     return;
-  const scale =
-    0.002 *
-    sense *
-    (input.scope
-      ? weapons[game.players[id].weapon].scale *
-        prefs.ads[game.players[id].weapon]
-      : 1);
-  input.yaw += e.movementX * scale;
-  input.pitch = clamp(input.pitch - e.movementY * scale, -1.47, 1.47);
+  if (game.phase === "result" || !game.players[id].hp || input.camera) return;
+  const scale = gain(
+    view.cam.fov,
+    prefs.fov,
+    prefs.device,
+    sense,
+    view.zoom,
+    prefs.ads[game.players[id].weapon],
+  );
+  look.turn(input, e.movementX, e.movementY, performance.now(), scale);
 };
+function trigger() {
+  if (game.phase !== "live" || !game.players[id].hp) return;
+  input.fire = true;
+  input.ray = view.ray ? { ...view.ray } : undefined;
+}
 canvas.onmousedown = (e) => {
   if (!game || paused || finished) return;
   if (!document.pointerLockElement && !freeMouse) {
@@ -1039,7 +1310,7 @@ canvas.onmousedown = (e) => {
     return;
   }
   keys["Mouse" + e.button] = true;
-  if (e.button === 0) input.fire = true;
+  if (e.button === 0) trigger();
 };
 document.onmouseup = (e) => {
   keys["Mouse" + e.button] = false;
@@ -1084,8 +1355,9 @@ function frame(now) {
       1.47,
     );
   }
-  if (channel) gauge.tick(now);
-  if (channel && now - lastContact > 2500) {
+  if (group()) ping = channel.ping;
+  else if (channel) gauge.tick(now);
+  if (channel && (!group() || id > 0) && now - lastContact > 2500) {
     if (!stalled) {
       notice("Waiting for opponent…");
       stalled = true;
@@ -1114,19 +1386,30 @@ function frame(now) {
       const second = ai ? ai(game) : opponent;
       if (ai && game.mode === "heist" && game.phase === "ready")
         second.slot = game.loadout[1];
-      step(
-        game,
-        [input, second],
-        historyBuffer,
-        channel ? [0, ping + 65] : null,
-      );
+      if (group()) {
+        const controls = game.players.map((q, j) =>
+          j === 0
+            ? input
+            : now < expiry[j]
+              ? remote[j]
+              : clean({ yaw: q.yaw, pitch: q.pitch }),
+        );
+        step(game, controls, historyBuffer, latencies);
+        for (const r of remote) r.fire = false;
+      } else
+        step(
+          game,
+          [input, second],
+          historyBuffer,
+          channel ? [0, ping + 65] : null,
+        );
       acc -= dt;
       input.fire = opponent.fire = false;
       sync();
     }
     if (
       channel &&
-      (now - lastSent > (channel.kind === "relay" ? 78 : 32) ||
+      (now - lastSent > (group() ? 66 : channel.kind === "relay" ? 78 : 32) ||
         game.events.length ||
         game.phase === "over")
     ) {
@@ -1136,10 +1419,15 @@ function frame(now) {
     effects(game.events);
     game.events = [];
   } else if (
-    now - lastSent > (channel.kind === "relay" ? 78 : 28) ||
+    now - lastSent > (group() ? 66 : channel.kind === "relay" ? 78 : 28) ||
     input.fire
   ) {
-    channel.send({ type: "input", input, round: game.round });
+    channel.send({
+      type: "input",
+      input,
+      round: game.round,
+      life: game.players[id].life,
+    });
     lastSent = now;
     input.fire = false;
   }
@@ -1148,7 +1436,7 @@ function frame(now) {
     play(5.2, 0.42, 0.43, 0.84 + Math.random() * 0.25);
     lastStep = game.time + (p.speed > 4 ? 0.29 : 0.5);
   }
-  const foe = game.players[1 - id];
+  const foe = game.players[id ? 0 : 1];
   if (game.phase === "live") {
     if (foe.speed > 1 && !foe.low && game.time > foeStep) {
       const [gain, pan] = spatial(foe);
@@ -1161,7 +1449,7 @@ function frame(now) {
       breathAt = game.time + 2.45;
     }
   }
-  view.ping = channel ? ping : null;
+  view.ping = channel && (!group() || id) ? ping : null;
   view.rival = channel ? rival : "";
   view.draw(
     channel && id ? prediction.draw(game, id, input, delta, now, ping) : game,
@@ -1170,6 +1458,9 @@ function frame(now) {
     delta,
     replays && !skip,
   );
+  canvas.dataset.seats = String(game.players.length);
+  canvas.dataset.rule = String(game.rule);
+  canvas.dataset.format = String(game.format);
   const description = `${game.mode === "heist" ? "Bank heist" : "Sniper duel"}, round ${game.round}, ${game.phase}, ${weapons[p.weapon].name}, ${p.ammo} rounds, ${p.hp} health`;
   if (canvas.getAttribute("aria-label") !== description)
     canvas.setAttribute("aria-label", description);
@@ -1177,6 +1468,6 @@ function frame(now) {
 }
 soundIcon();
 const invite = location.hash.slice(1).toUpperCase();
-if (/^(?:[A-Z2-9]{8}|[A-Z2-9]{16})$/.test(invite)) online(invite);
+if (/^(?:[A-Z2-9]{8}|[A-Z2-9]{16}|[A-Z2-9]{20})$/.test(invite)) online(invite);
 else home();
 requestAnimationFrame(frame);

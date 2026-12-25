@@ -34,12 +34,48 @@ add(bank, 0, -31, 32, 1, 12, "marble");
 add(bank, 0, 33, 12, 1, 12, "glass");
 add(bank, 0, -29, 8, 2, 6, "vault");
 add(bank, 0, 0, 3.3, 2.2, 2.5, "monument");
+// East and west decks give each free-for-all player their own sector.
+export const wing = roofs.map((b) => ({
+  ...b,
+  x: b.z,
+  z: -b.x,
+  w: b.d,
+  d: b.w,
+}));
+export const cross = [...roofs, ...wing];
+// Distinct cover arrangements on a common set of level bounds.
+const sectors = [[], [], []];
+for (const side of [-1, 1]) {
+  for (const [variant, x, z, w, d, h, kind] of [
+    [1, -15, 66, 6, 1.4, 1.24, "crate"],
+    [1, 4, 79, 2, 2, 1.1, "crate"],
+    [1, 15, 72, 6, 5, 3.6, "shed"],
+    [2, -5, 68, 4, 1.3, 1.7, "vent"],
+    [2, 18, 76, 5, 1, 2.45, "wall"],
+    [2, -14, 86, 7, 1.4, 1.26, "crate"],
+  ]) {
+    add(sectors[variant], x * side, z * side, w, d, h, kind);
+  }
+}
+const sets = sectors.map((extras) => [
+  [...roofs, ...extras],
+  [
+    ...cross,
+    ...extras,
+    ...extras.map((b) => ({ ...b, x: b.z, z: -b.x, w: b.d, d: b.w })),
+  ],
+]);
+export function solids(map = 0, wings = false) {
+  return sets[map][+wings];
+}
 export const maps = {
   duel: { name: "Northline", boxes: roofs },
   heist: { name: "Meridian Bank", boxes: bank },
 };
 export function bounds(mode, side) {
   if (mode === "heist") return [-15.3, 15.3, -29.8, 32];
+  if (side === 2) return [64.75, 90.2, -25, 25];
+  if (side === 3) return [-90.2, -64.75, -25, 25];
   return side === 0 ? [-25, 25, 64.75, 90.2] : [-25, 25, -90.2, -64.75];
 }
 export function blocked(boxes, x, z, margin = 0.36) {
@@ -59,7 +95,13 @@ export function intersect(a, d, b, pad = 0) {
     ["z", "d"],
   ]) {
     const base =
-      k === "y" && b.z >= -35 && (b.z <= -24 || b.kind === "marble") ? 2.4 : 0;
+      k === "y" &&
+      Math.abs(b.x) < 30 &&
+      b.kind &&
+      b.z >= -35 &&
+      (b.z <= -24 || b.kind === "marble")
+        ? 2.4
+        : 0;
     const center = k === "y" ? (b.y ?? (b.h - base) / 2) : b[k],
       r = (b[size] + base) * 0.5 + pad;
     const p = center - a[k];
@@ -77,7 +119,8 @@ export function intersect(a, d, b, pad = 0) {
 }
 export function cover(mode, a, d, pad = 0, g) {
   let f = Infinity;
-  for (const b of maps[mode].boxes) f = Math.min(f, intersect(a, d, b, pad));
+  for (const b of mode === "heist" ? bank : solids(g?.map, g?.format === 2))
+    f = Math.min(f, intersect(a, d, b, pad));
   if (mode === "heist" && !pad) {
     for (const b of gates(g)) f = Math.min(f, intersect(a, d, b));
     if (
@@ -91,6 +134,7 @@ export function cover(mode, a, d, pad = 0, g) {
 
 // Broad steps to the lower vault, and two raised galleries with ramps.
 export function floorY(x, z) {
+  if (Math.abs(x) > 40) return 0;
   if (z < -19 && z > -40) return Math.max(-2.4, (z + 19) * 0.4);
   if (Math.abs(x) > 10.5 && Math.abs(z) < 14)
     return Math.min(2.8, (14 - Math.abs(z)) * 0.4);
