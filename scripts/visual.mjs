@@ -36,11 +36,14 @@ try {
   await click("#back");
   await click("[data-go=duel]");
   await click("#training");
-  const world = p.locator("#world");
   await p.locator('#world[aria-label*="Practice"]').waitFor();
   await shot("range");
   await p.keyboard.press("Space");
   await shot("scope");
+  await p.keyboard.press("v");
+  await p.keyboard.press("b");
+  await p.locator('#world[data-optic="12x Duplex"]').waitFor();
+  await shot("duplex");
   await p.keyboard.press("f");
   await p.locator('#world[aria-label*="1 shots"]').waitFor();
   await p.keyboard.press("Escape");

@@ -577,7 +577,7 @@ main.ingame header {
   text-transform: uppercase;
 }
 #showcase::before {
-  content: "FIELD KIT    /    04";
+  content: "FIELD KIT    /    05";
   position: absolute;
   top: 7%;
   left: 6%;

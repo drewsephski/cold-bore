@@ -183,6 +183,65 @@ function soundIcon() {
   $("audio").innerHTML =
     '<svg><use href="#' + (mute ? "muted" : "sound") + '"/></svg>';
 }
+let wind, crunch, ambience, windVolume;
+function outdoor(active) {
+  if (!ctx || !wind) return;
+  if (!ambience) {
+    ambience = ctx.createBufferSource();
+    ambience.buffer = wind;
+    ambience.loop = true;
+    windVolume = ctx.createGain();
+    windVolume.gain.value = 0;
+    ambience.connect(windVolume).connect(filter);
+    ambience.start();
+  }
+  const desired = active && !mute && !document.hidden ? volume * 0.28 : 0;
+  if (desired !== windVolume.target) {
+    windVolume.target = desired;
+    windVolume.gain.setTargetAtTime(desired, ctx.currentTime, 0.27);
+  }
+}
+document.addEventListener("visibilitychange", () => outdoor(false));
+function surface(p) {
+  if (game.map !== 3) return mode === "heist" ? "marble" : "stone";
+  const x = Math.abs(p.x),
+    z = Math.abs(p.z);
+  if (x >= 1.8 && x < 12 && z < 1.85 && p.x > 0) return "wood";
+  const front = z > x,
+    s = Math.sign(front ? p.z : p.x),
+    a = (front ? p.x : p.z) * s,
+    b = Math.max(x, z);
+  if (a < -8 && a > -26 && b > 59 && b < 73) return "wood";
+  if (a > 18 && a < 34 && b > 60 && b < 76) return "stone";
+  return "snow";
+}
+function footfall(p, gain, pan) {
+  const mat = surface(p);
+  const rate = 0.88 + Math.random() * 0.2;
+  if (mat === "snow" && crunch) {
+    play(
+      Math.random() < 0.5 ? 1.48 : 2.09,
+      0.31,
+      gain * 0.61,
+      rate,
+      0,
+      pan,
+      crunch,
+    );
+    play(5.21, 0.24, gain * 0.36, rate * 0.73, 0, pan);
+  } else {
+    play(
+      5.2,
+      0.37,
+      gain,
+      rate * (mat === "wood" ? 0.69 : mat === "marble" ? 1.17 : 1),
+      0,
+      pan,
+    );
+    if (mat === "wood" || mat === "marble")
+      play(5.21, 0.36, gain * 0.23, 0.76, 0.075, -pan);
+  }
+}
 function wake() {
   if (!window.AudioContext) return;
   if (!ctx) {
@@ -191,6 +250,16 @@ function wake() {
     filter.type = "lowpass";
     filter.frequency.value = 19500;
     filter.connect(ctx.destination);
+    const effectFile = (url) =>
+      fetch(url)
+        .then((r) => r.arrayBuffer())
+        .then((buf) => ctx.decodeAudioData(buf));
+    effectFile("wind.mp3")
+      .then((x) => (wind = x))
+      .catch(() => {});
+    effectFile("steps.mp3")
+      .then((x) => (crunch = x))
+      .catch(() => {});
     fetch("zero.mp3")
       .then((r) => r.arrayBuffer())
       .then((b) => ctx.decodeAudioData(b))
@@ -252,6 +321,18 @@ function effects(events) {
     const own = e.id === id;
     const [gain, pan] = Number.isFinite(e.x) ? spatial(e) : [1, 0];
     if (e.type === "fire") {
+      if (game.map === 3 && bankFX) {
+        const indoors = surface(game.players[e.id]) !== "snow";
+        fx(
+          e.slot,
+          (own ? 1 : gain) * (indoors ? 0.32 : 0.14),
+          -pan,
+          indoors ? 0.052 : 0.41,
+          0.66,
+        );
+        if (!indoors)
+          fx(e.slot, (own ? 1 : gain) * 0.079, pan * 0.67, 0.76, 0.6);
+      }
       const level = (own ? 1 : gain * 0.79) * (e.slot === 3 ? 0.85 : 1.52);
       if (bankFX) {
         fx(e.slot, level, own ? 0 : pan);
@@ -1081,6 +1162,7 @@ function help() {
     [
       ["Move / Look", "Movement keys / Mouse or arrows"],
       ["Inspect weapon", "Hold I"],
+      ["Zoom / reticle", "V / B"],
       ["Security booth", "Hold Q / E for power"],
       ["Shutters", "E"],
       ["Aim", (toggle ? "Tap" : "Hold") + " Space / Hold RMB"],
@@ -1474,6 +1556,7 @@ function frame(now) {
   previous = now;
   if (preview && !game && !ui.hidden)
     armory?.draw(now, chosen, preview === "operator");
+  outdoor(game && game.map === 3 && !finished && (!paused || channel));
   if (!game || finished || (paused && !channel)) return;
   controls();
   if (!paused) {
@@ -1610,7 +1693,7 @@ function frame(now) {
   }
   const p = game.players[id];
   if (p.speed > 0.1 && game.time > lastStep && game.phase === "live") {
-    play(5.2, 0.42, 0.43, 0.84 + Math.random() * 0.25);
+    footfall(p, 0.43, 0);
     lastStep = game.time + (p.speed > 4 ? 0.29 : 0.5);
   }
   const foe = game.players
@@ -1623,7 +1706,7 @@ function frame(now) {
     if (foe && game.time > foeStep) {
       const [gain, pan] = spatial(foe);
       if (Math.hypot(foe.x - p.x, foe.z - p.z) < 18)
-        play(5.2, 0.4, gain * 0.45, 0.92, 0, pan);
+        footfall(foe, gain * 0.45, pan);
       foeStep = game.time + (foe.speed > 4 ? 0.29 : 0.51);
     }
     if (p.stamina < 27 && game.time > breathAt) {

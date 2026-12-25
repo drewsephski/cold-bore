@@ -31,6 +31,8 @@ const server = Bun.serve({
         "tile2.webp",
         "tile3.webp",
         "summit.webp",
+        "spruce.webp",
+        "steps.mp3",
         "wind.mp3",
         "ridge.webp",
         "concrete.webp",

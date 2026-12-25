@@ -88,3 +88,63 @@ export function valleyIntersection(a, d) {
   }
   return Infinity;
 }
+// Precompute static walkable cells once. Never ray-test scenery or search
+// the entire valley each tick when a destination is unreachable.
+const gridSize = 179;
+let grid;
+export function trail(from, goal) {
+  const cell = (x, z) => (Math.round(z) + 89) * gridSize + Math.round(x) + 89;
+  if (!grid) {
+    grid = new Uint8Array(gridSize ** 2);
+    for (const { x, z, w, d, base } of resort) {
+      if (base > 2) continue;
+      for (let i = Math.ceil(x - w / 2 - 0.4); i <= x + w / 2 + 0.4; i++)
+        for (let j = Math.ceil(z - d / 2 - 0.4); j <= z + d / 2 + 0.4; j++)
+          if (Math.abs(i) <= 89 && Math.abs(j) <= 89) grid[cell(i, j)] = 1;
+    }
+  }
+  const start = cell(from.x, from.z),
+    end = cell(goal.x, goal.z),
+    closed = new Set([start]);
+  const pending = [
+    { i: start, x: Math.round(from.x), z: Math.round(from.z), g: 0, f: 0 },
+  ];
+  let nearest = pending[0],
+    best = Infinity;
+  for (let iter = 0; iter < 1800 && pending.length; iter++) {
+    let k = 0;
+    for (let j = 1; j < pending.length; j++)
+      if (pending[j].f < pending[k].f) k = j;
+    const a = pending[k];
+    pending[k] = pending.at(-1);
+    pending.pop();
+    const dist = Math.hypot(goal.x - a.x, goal.z - a.z);
+    if (dist < best) {
+      best = dist;
+      nearest = a;
+    }
+    if (a.i === end || dist < 0.6) break;
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dz = -1; dz <= 1; dz++) {
+        const x = a.x + dx,
+          z = a.z + dz,
+          i = cell(x, z);
+        if (Math.abs(x) > 89 || Math.abs(z) > 89 || grid[i] || closed.has(i))
+          continue;
+        if (dx && dz && (grid[cell(a.x, z)] || grid[cell(x, a.z)])) continue;
+        closed.add(i);
+        const g = a.g + (dx && dz ? 1.414 : 1);
+        pending.push({
+          i,
+          x,
+          z,
+          g,
+          f: g + Math.hypot(x - goal.x, z - goal.z) * 1.2,
+          parent: a,
+        });
+      }
+  }
+  const path = [];
+  for (let a = nearest; a.parent; a = a.parent) path.push({ x: a.x, z: a.z });
+  return path.reverse();
+}

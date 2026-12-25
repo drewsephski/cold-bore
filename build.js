@@ -29,6 +29,8 @@ for (const f of [
   "tile2.webp",
   "tile3.webp",
   "summit.webp",
+  "spruce.webp",
+  "steps.mp3",
   "wind.mp3",
   "ridge.webp",
   "zero.mp3",
@@ -52,6 +54,8 @@ for (const asset of [
   "tile2.webp",
   "tile3.webp",
   "summit.webp",
+  "spruce.webp",
+  "steps.mp3",
   "wind.mp3",
 ])
   js = js.replaceAll(
@@ -77,17 +81,7 @@ function inline() {
       lic +
       "*/\n" +
       js
-        .replaceAll(
-          "kit.glb.gz",
-          "tile0.webp",
-          "tile1.webp",
-          "tile2.webp",
-          "tile3.webp",
-          "summit.webp",
-          "wind.mp3",
-          "ridge.webp",
-          ridge,
-        )
+        .replaceAll("ridge.webp", ridge)
         .replaceAll("concrete.webp", stone)
         .replaceAll("zero.mp3", zero)
         .replaceAll("field.mp3", sound)
@@ -95,17 +89,7 @@ function inline() {
       "</script>",
   );
 }
-const ridge = await encode(
-    "kit.glb.gz",
-    "tile0.webp",
-    "tile1.webp",
-    "tile2.webp",
-    "tile3.webp",
-    "summit.webp",
-    "wind.mp3",
-    "ridge.webp",
-    "image/webp",
-  ),
+const ridge = await encode("ridge.webp", "image/webp"),
   stone = await encode("concrete.webp", "image/webp");
 const zero = await encode("zero.mp3", "audio/mpeg");
 const sound = await encode("field.mp3", "audio/mpeg");

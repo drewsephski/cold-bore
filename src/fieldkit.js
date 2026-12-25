@@ -104,6 +104,33 @@ export function loadGun(slot, arms) {
   const hands = arms ? [hand(-1), hand(1)] : [];
   for (const h of hands) gun.add(h.glove, h.sleeve);
   gun.userData = { field: true, slot, mag, bolt, slide, hands };
+  if (slot === 2) {
+    // A shallow curved layer catches the sky above the objective coating.
+    const coat = new T.Mesh(
+      new T.CircleGeometry(0.0627, 52),
+      new T.ShaderMaterial({
+        uniforms: { shift: { value: 0 } },
+        vertexShader:
+          "varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+        fragmentShader: `varying vec2 v;uniform float shift;
+    void main(){
+      vec2 p=2.*v-1.;float r=length(p);
+      float h=p.y+p.x*.35+r*r*.25+shift;
+      vec3 c=mix(vec3(.002,.008,.013),vec3(.033,.095,.139),smoothstep(-.44,.74,h));
+      c+=vec3(.09,.19,.21)*pow(max(0.,1.-abs(h-.33)),7.);
+      c+=vec3(.18,.22,.25)*pow(max(0.,1.-r),4.);
+      c+=vec3(.74,.43,.21)*pow(max(0.,1.-distance(p,vec2(-.26,.44+shift))),9.);
+      c+=vec3(.11,.23,.31)*smoothstep(.67,.97,r);
+      c*=1.-.85*smoothstep(.92,1.,r);
+      gl_FragColor=vec4(c,1.);
+      #include <colorspace_fragment>
+    }`,
+      }),
+    );
+    coat.position.set(0, 0.16, -0.006);
+    body.add(coat);
+    gun.userData.coat = coat;
+  }
   animateGun(gun, { ammo: 5, cool: 0, kick: 0 });
   return gun;
 }
@@ -130,6 +157,9 @@ export function actionPose(slot, p) {
 }
 export function animateGun(gun, p) {
   const { mag, bolt, slide, hands, slot } = gun.userData;
+  if (gun.userData.coat)
+    gun.userData.coat.material.uniforms.shift.value =
+      Math.sin(gun.rotation.y) * 0.28 + p.kick * 1.4;
   const { take, drop, rack, lift, pull } = actionPose(slot, p);
   const pistol = slot === 1,
     sniper = slot === 2;

@@ -232,6 +232,8 @@ export class View {
       h = innerHeight;
     this.cameraFeed.aspect = w / h;
     this.cameraFeed.updateProjectionMatrix();
+    this.renderer.domElement.dataset.optic =
+      String(magnifications[this.zoomIndex]) + "x " + reticles[this.reticle];
     if (this.lastRound !== g.round) {
       this.lastRound = g.round;
       this.resetEffects();
@@ -539,7 +541,7 @@ export class View {
           g,
         ) === Infinity
       ) {
-        const r = (9 + z * 6) * (1 + 0.18 * Math.sin(t * 10));
+        const r = (6.5 - z * 3.9) * (1 + 0.22 * Math.sin(t * 10));
         const light = ctx.createRadialGradient(v.x, v.y, 0, v.x, v.y, r);
         light.addColorStop(0, "#fff");
         light.addColorStop(0.17, "#ffdc85dd");
@@ -577,12 +579,12 @@ export class View {
       ctx.strokeStyle = "#202a2c";
       ctx.lineWidth = 5;
       ctx.stroke();
-      const rim = ctx.createRadialGradient(0, 0, r * 0.62, 0, 0, r);
-      rim.addColorStop(0, "#99caff00");
-      rim.addColorStop(0.82, "#1a2a3944");
-      rim.addColorStop(0.95, "#749aa440");
-      rim.addColorStop(1, "#02080cee");
-      ctx.fillStyle = rim;
+      const lensGradient = ctx.createRadialGradient(0, 0, r * 0.62, 0, 0, r);
+      lensGradient.addColorStop(0, "#99caff00");
+      lensGradient.addColorStop(0.82, "#1a2a3944");
+      lensGradient.addColorStop(0.95, "#749aa440");
+      lensGradient.addColorStop(1, "#02080cee");
+      ctx.fillStyle = lensGradient;
       ctx.fill();
       ctx.beginPath();
       ctx.arc(0, 0, r + 3, 0, Math.PI * 2);

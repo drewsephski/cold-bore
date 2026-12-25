@@ -1,3 +1,4 @@
+import { trail } from "./resort.js";
 import { weapons, sniper } from "./arsenal.js";
 import {
   cover,
@@ -28,6 +29,11 @@ export function path(mode, from, to, g) {
       g,
     ) === Infinity;
   if (walk(from, to)) return [to];
+  if (g?.map === 3) {
+    const route = trail(from, to);
+    while (route.length > 1 && walk(from, route[1])) route.shift();
+    return route;
+  }
   const nodes = [{ x: from.x, z: from.z }],
     seen = new Set();
   for (let j = 0; j < nodes.length; j++) {
@@ -282,7 +288,7 @@ export function bot(level = 1, personality = 3) {
                 [3, -61],
                 [14, -69],
                 [19, -62],
-                [-12, -58],
+                [-12, -55],
                 [3, -38],
                 [-5, -26],
               ]

@@ -53,7 +53,7 @@ export function deadfall(rand, label) {
     snow.repeat.set(51, 51);
     snow.needsUpdate = true;
   }
-  const ground = new T.PlaneGeometry(390, 390, 195, 195).rotateX(-Math.PI / 2);
+  const ground = new T.PlaneGeometry(392, 392, 98, 98).rotateX(-Math.PI / 2);
   const pos = ground.attributes.position;
   const tint = [];
   for (let i = 0; i < pos.count; i++) {
@@ -256,84 +256,84 @@ export function deadfall(rand, label) {
       }
     }
   }
-  // Fir boughs use one mesh per level of detail, instanced across the valley.
-  function tree(high) {
-    const points = [],
-      colors = [];
-    const tri = (a, b, c, tint) => {
-      points.push(...a, ...b, ...c);
-      for (let j = 0; j < 3; j++) colors.push(...tint);
-    };
-    for (let j = 0; j < (high ? 18 : 9); j++) {
-      const t = j / (high ? 18 : 9),
-        n = high ? 12 : 6,
-        y = 0.24 + 0.72 * t,
-        r = 0.19 * (1 - t) + 0.023;
-      for (let i = 0; i < n; i++) {
-        const p = (a, h, f) => [Math.cos(a) * r * f, h, Math.sin(a) * r * f],
-          a = ((i + j * 0.37) * TAU) / n;
-        const A = p(a, y, 0.56),
-          B = p(a + TAU / n, y, 0.56),
-          D = p(a + Math.PI / n, y - 0.05 * rand(), 0.8 + rand() * 0.35);
-        const C = [0, y + 0.123, 0];
-        const color =
-          rand() > 0.61 ? [0.42, 0.52, 0.55] : [0.018, 0.052, 0.049];
-        tri(A, C, D, color);
-        tri(D, C, B, color);
-        if (high) tri(A, D, B, [0.019, 0.032, 0.035]);
-      }
-    }
-    const geo = new T.BufferGeometry();
-    geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
-    geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
-    geo.computeVertexNormals();
-    return geo;
-  }
+  // Alpha-tested radial bough cards give close trees depth. Distant
+  // treelines need only two crossed planes, with shared wind deformation.
   const obj = new T.Object3D(),
     wind = { value: 0 };
+  const spruce = new T.TextureLoader().load(
+    "spruce.webp",
+    () => (sun.shadow.needsUpdate = true),
+  );
+  spruce.colorSpace = T.SRGBColorSpace;
+  const canopy = new T.MeshBasicMaterial({
+    map: spruce,
+    alphaTest: 0.42,
+    side: T.DoubleSide,
+  });
+  canopy.onBeforeCompile = (s) => {
+    s.uniforms.wind = wind;
+    s.vertexShader =
+      "uniform float wind;\n" +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n transformed.x+=.005*position.y*position.y*sin(wind*1.43+instanceMatrix[3].x);",
+      );
+  };
   for (const hi of [true, false]) {
-    const trees = new T.MeshLambertMaterial({
-      side: T.DoubleSide,
-      vertexColors: true,
-    });
-    trees.onBeforeCompile = (s) => {
-      s.uniforms.wind = wind;
-      s.vertexShader =
-        "uniform float wind;\n" +
-        s.vertexShader.replace(
-          "#include <begin_vertex>",
-          "#include <begin_vertex>\n transformed.x+=.004*position.y*position.y*sin(1.5*wind+instanceMatrix[3].x);",
-        );
-    };
     const points = hi
       ? stands
-      : Array.from({ length: 530 }, () => {
+      : Array.from({ length: 310 }, () => {
           const x = (rand() - 0.5) * 321,
             z = (rand() - 0.5) * 321;
           return Math.abs(z) > Math.abs(x)
-            ? [x, Math.sign(z) * (96 + rand() * 58)]
-            : [Math.sign(x) * (96 + rand() * 58), z];
+            ? [x, Math.sign(z) * (96 + rand() * 62)]
+            : [Math.sign(x) * (96 + rand() * 62), z];
         });
-    const group = new T.InstancedMesh(tree(hi), trees, points.length);
+    const count = hi ? 4 : 2,
+      mesh = new T.InstancedMesh(
+        new T.PlaneGeometry(0.465, 1, 1, 4).translate(0, 0.5, 0),
+        canopy,
+        count * points.length,
+      );
     points.forEach(([x, z], i) => {
-      const height = hi ? 12 + rand() * 7 : 10 + rand() * 21;
+      const height = hi ? 11 + rand() * 5 : 14 + rand() * 16,
+        base = rand() * TAU;
       obj.position.set(x, altitude(x, z) + (hi ? 0 : -2), z);
-      obj.scale.setScalar(height);
-      obj.rotation.set(0, rand() * TAU, 0);
-      obj.updateMatrix();
-      group.setMatrixAt(i, obj.matrix);
-      if (!hi) box(0x373a32, x, 6, z, 0.47, 10, 0.47);
+      for (let j = 0; j < count; j++) {
+        obj.scale.set(
+          height * (0.71 + rand() * 0.34),
+          height * (1 - 0.037 * j),
+          height,
+        );
+        obj.rotation.set(0, base + (j * Math.PI) / count, 0);
+        obj.updateMatrix();
+        mesh.setColorAt(
+          i * count + j,
+          new T.Color(hi ? 0xf1f8ff : 0xc4e1f7).multiplyScalar(
+            0.74 + rand() * 0.43,
+          ),
+        );
+        mesh.setMatrixAt(i * count + j, obj.matrix);
+      }
     });
-    group.castShadow = hi;
-    scene.add(group);
+    mesh.castShadow = hi;
+    scene.add(mesh);
   }
   const cedar = tiles[1]?.clone();
   if (cedar) {
     cedar.repeat.set(2.2, 1);
     cedar.needsUpdate = true;
   }
+  const steel = tiles[2]?.clone();
+  if (steel) {
+    steel.colorSpace = T.NoColorSpace;
+    steel.needsUpdate = true;
+  }
   const materials = {
-    body: new T.MeshLambertMaterial(),
+    body: new T.MeshLambertMaterial({
+      map: steel || null,
+      color: new T.Color().setScalar(2.55),
+    }),
     shade: new T.MeshBasicMaterial({
       transparent: true,
       opacity: 0.19,
